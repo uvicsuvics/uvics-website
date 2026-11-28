@@ -1,5 +1,6 @@
 import type { ContentStatus } from '@/types/cms';
 import type { CompetitionStatus } from '@/types/competition';
+import type { EventStatus } from '@/types/event';
 import type { ContentLevel, ProjectStatus } from '@/types/portfolio';
 
 // Urutan key mengikuti Constants.public.Enums karena menjadi urutan opsi filter.
@@ -29,6 +30,13 @@ export const CONTENT_STATUS_LABELS: Record<ContentStatus, string> = {
   DRAFT: 'Draf',
   PUBLISHED: 'Terbit',
   ARCHIVED: 'Diarsipkan',
+};
+
+export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
+  UPCOMING: 'Akan Datang',
+  ONGOING: 'Sedang Berlangsung',
+  FINISHED: 'Selesai',
+  CANCELLED: 'Dibatalkan',
 };
 
 /** Ubah record label menjadi opsi filter dengan urutan key yang sama. */

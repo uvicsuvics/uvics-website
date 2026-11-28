@@ -1,5 +1,5 @@
 import type { CmsNoun } from "@/lib/admin/cms";
-import { formatTimestamp } from "@/lib/format/date";
+import { formatDate, toWitaDate } from "@/lib/format/date";
 import type { ContentStatus } from "@/types/cms";
 import { CmsStatusAction, type StatusMutation } from "./CmsStatusAction";
 
@@ -50,7 +50,7 @@ export function CmsStatusPanel({
         {dates.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-gray-600">{label}</dt>
-            <dd className="text-gray-900">{formatTimestamp(value)}</dd>
+            <dd className="text-gray-900">{formatDate(toWitaDate(value))}</dd>
           </div>
         ))}
       </dl>

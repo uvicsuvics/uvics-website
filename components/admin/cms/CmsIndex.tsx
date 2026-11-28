@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { countByStatus, filterCmsItems, type CmsNoun } from "@/lib/admin/cms";
-import { formatTimestamp } from "@/lib/format/date";
+import { formatDate, toWitaDate } from "@/lib/format/date";
 import { CONTENT_STATUS_LABELS } from "@/lib/format/labels";
 import { cn, listHref } from "@/lib/utils";
 import { CONTENT_STATUSES, type ContentStatus } from "@/types/cms";
@@ -156,7 +156,7 @@ export function CmsIndex({
                 </div>
                 <p className="text-sm text-gray-600">
                   <span className="md:sr-only">Diperbarui </span>
-                  {formatTimestamp(row.updated_at)}
+                  {formatDate(toWitaDate(row.updated_at))}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 md:justify-end">
                   <Button

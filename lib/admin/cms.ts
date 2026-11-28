@@ -212,20 +212,19 @@ export type FailureView<K extends string> =
 
 /**
  * Ubah hasil gagal Server Action menjadi galat field atau banner.
- * @param conflictField - Field yang ditandai bila server mengembalikan CONFLICT (slug unik).
+ * Slug duplikat datang dari #30 sebagai CONFLICT dengan `field_errors.slug`.
  */
 export function cmsFailureView<K extends string>(
   error: FailureError,
   rendered: readonly K[],
-  conflictField?: K,
 ): FailureView<K> {
-  if (error.code === "CONFLICT" && conflictField)
-    return { kind: "fields", fields: [[conflictField, SLUG_TAKEN]] };
   const fields = rendered
     .filter((name) => error.field_errors?.[name]?.length)
     .map((name): [K, string] => [
       name,
-      CMS_FIELD_MESSAGES[name] ?? FIELD_FALLBACK,
+      error.code === "CONFLICT" && name === "slug"
+        ? SLUG_TAKEN
+        : (CMS_FIELD_MESSAGES[name] ?? FIELD_FALLBACK),
     ]);
   return fields.length
     ? { kind: "fields", fields }

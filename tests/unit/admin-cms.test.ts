@@ -14,7 +14,7 @@ import {
   toPagePayload,
   toProgramPayload,
 } from "@/lib/admin/cms";
-import { formatTimestamp } from "@/lib/format/date";
+import { formatDate, toWitaDate } from "@/lib/format/date";
 import { CONTENT_STATUS_LABELS } from "@/lib/format/labels";
 import { Constants } from "@/types/database";
 
@@ -28,8 +28,8 @@ describe("label dan format admin CMS", () => {
 
   it("memformat timestamptz menurut tanggal WITA", () => {
     // 17:30 UTC sudah tanggal 8 di WITA (UTC+8).
-    expect(formatTimestamp("2026-11-07T17:30:00Z")).toBe("8 Nov 2026");
-    expect(formatTimestamp("2026-10-15T03:00:00.123456+00:00")).toBe("15 Okt 2026");
+    expect(formatDate(toWitaDate("2026-11-07T17:30:00Z"))).toBe("8 Nov 2026");
+    expect(formatDate(toWitaDate("2026-10-15T03:00:00.123456+00:00"))).toBe("15 Okt 2026");
   });
 
   it("breadcrumb route edit memakai label Edit, bukan UUID", () => {
@@ -106,10 +106,19 @@ describe("pemetaan galat form", () => {
     });
   });
 
-  it("CONFLICT saat simpan menjadi galat slug", () => {
+  it("slug duplikat (CONFLICT dengan field_errors.slug) menjadi galat slug", () => {
     expect(
-      cmsFailureView({ code: "CONFLICT", message: "Data telah berubah. Muat ulang dan coba kembali." }, rendered, "slug"),
+      cmsFailureView(
+        { code: "CONFLICT", message: "Data telah berubah. Muat ulang dan coba kembali.", field_errors: { slug: ["Slug sudah dipakai."] } },
+        rendered,
+      ),
     ).toEqual({ kind: "fields", fields: [["slug", "Slug sudah dipakai. Pilih slug lain."]] });
+  });
+
+  it("CONFLICT tanpa field tetap banner, bukan galat slug", () => {
+    expect(
+      cmsFailureView({ code: "CONFLICT", message: "Data telah berubah. Muat ulang dan coba kembali." }, rendered),
+    ).toEqual({ kind: "banner", message: "Data telah berubah. Muat ulang dan coba kembali." });
   });
 
   it("galat tanpa field menjadi banner dengan pesan aman", () => {

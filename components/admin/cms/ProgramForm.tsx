@@ -72,7 +72,7 @@ export function ProgramForm({ program, statusSlot }: ProgramFormProps) {
 
   const fail = (error: FailureError) => {
     dismissNotice();
-    const view = cmsFailureView(error, FIELDS, "slug");
+    const view = cmsFailureView(error, FIELDS);
     if (view.kind === "banner") return setBanner(view.message);
     setBanner(
       `Program belum disimpan. Periksa ${view.fields.length} isian yang ditandai.`,

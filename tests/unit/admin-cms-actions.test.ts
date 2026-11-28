@@ -44,6 +44,7 @@ const pageRow = {
 };
 const programRow = {
   id: ID,
+  department_id: null,
   name: "KABEL",
   slug: "kabel",
   short_description: null,
@@ -78,7 +79,7 @@ describe("Server Action halaman", () => {
       error: { code: "23505", message: 'duplicate key value violates unique constraint "pages_slug_key"' },
     });
     const result = await createPageAction(pageInput);
-    expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT", field_errors: { slug: expect.any(Array) } } });
     expect(JSON.stringify(result)).not.toMatch(/duplicate|pages_slug_key/);
     expect(revalidatePath).not.toHaveBeenCalled();
   });

@@ -72,7 +72,7 @@ export function PageForm({ page, statusSlot }: PageFormProps) {
 
   const fail = (error: FailureError) => {
     dismissNotice();
-    const view = cmsFailureView(error, FIELDS, "slug");
+    const view = cmsFailureView(error, FIELDS);
     if (view.kind === "banner") return setBanner(view.message);
     setBanner(
       `Halaman belum disimpan. Periksa ${view.fields.length} isian yang ditandai.`,
