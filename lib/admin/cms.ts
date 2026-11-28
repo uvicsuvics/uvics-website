@@ -79,6 +79,43 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/**
+ * Nilai form dari halaman tersimpan atau payload `toPagePayload` (null menjadi "").
+ * Dipakai untuk reset setelah simpan, karena update tanpa perubahan tidak mengganti `updated_at`.
+ */
+export function pageToForm(page?: {
+  title: string;
+  slug: string;
+  content: string | null;
+  meta_title: string | null;
+  meta_description: string | null;
+}): PageFormValues {
+  return {
+    title: page?.title ?? "",
+    slug: page?.slug ?? "",
+    content: page?.content ?? "",
+    meta_title: page?.meta_title ?? "",
+    meta_description: page?.meta_description ?? "",
+  };
+}
+
+/** Nilai form dari program tersimpan atau payload `toProgramPayload` (null menjadi ""). */
+export function programToForm(program?: {
+  name: string;
+  slug: string;
+  short_description: string | null;
+  description: string | null;
+  display_order: number;
+}): ProgramFormValues {
+  return {
+    name: program?.name ?? "",
+    slug: program?.slug ?? "",
+    short_description: program?.short_description ?? "",
+    description: program?.description ?? "",
+    display_order: program?.display_order ?? 0,
+  };
+}
+
 export function toPagePayload(values: PageFormValues) {
   return {
     title: values.title.trim(),
@@ -182,7 +219,11 @@ export function noticeMessage(
 
 type Listable = { title: string; slug: string; status: ContentStatus };
 
-// shortcut: filter di memori atas seluruh hasil listAdmin* (daftar CMS kecil); pindah ke query backend bila melewati 100 baris.
+/** Batas baris daftar admin dari backend: `.limit(100)` di listAdminPages dan `limit 100` di read_admin_programs. */
+export const CMS_LIST_LIMIT = 100;
+
+// shortcut: filter dan hitungan status di memori atas hasil listAdmin* yang terpotong di CMS_LIST_LIMIT
+// (CmsIndex memberi tanda saat batas tercapai); pindahkan ke query backend bila entri melewati batas itu.
 export function filterCmsItems<T extends Listable>(
   items: readonly T[],
   { status, search }: { status?: ContentStatus; search?: string },

@@ -19,6 +19,7 @@ vi.mock("@/lib/backend/settings", async (importOriginal) => ({
 import AdminSettingsPage from "@/app/admin/(protected)/settings/page";
 import { cmsErrorMap } from "@/lib/admin/cms";
 import {
+  applySettings,
   changedSettings,
   settingsFormSchema,
   settingsToForm,
@@ -75,13 +76,41 @@ describe("changedSettings", () => {
     });
   });
 
-  it("mengosongkan key yang sudah berisi dilaporkan, bukan dikirim", () => {
+  it("key opsional yang dikosongkan dikirim sebagai null (K2)", () => {
     expect(
       changedSettings(initial, { ...initial, instagram_url: "  " }),
     ).toEqual({
-      changes: {},
-      cleared: ["instagram_url"],
+      changes: { instagram_url: null },
+      cleared: [],
     });
+  });
+
+  it("identitas wajib yang dikosongkan dilaporkan, bukan dikirim", () => {
+    expect(
+      changedSettings(initial, {
+        ...initial,
+        organization_name: " ",
+        website_title: "",
+      }),
+    ).toEqual({ changes: {}, cleared: ["organization_name"] });
+  });
+
+  it("baseline setelah simpan memakai string kosong untuk key yang dikosongkan", () => {
+    const { changes } = changedSettings(initial, {
+      ...initial,
+      instagram_url: "",
+      phone: "0812 3456 7890",
+      registration_open: true,
+    });
+    const next = applySettings(initial, changes);
+    expect(next).toEqual({
+      ...initial,
+      instagram_url: "",
+      phone: "+6281234567890",
+      registration_open: true,
+    });
+    // Tanpa sisa perubahan, penghitung "perubahan belum disimpan" kembali nol.
+    expect(changedSettings(next, next)).toEqual({ changes: {}, cleared: [] });
   });
 });
 

@@ -3,7 +3,12 @@ import { FileText, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
-import { countByStatus, filterCmsItems, type CmsNoun } from "@/lib/admin/cms";
+import {
+  CMS_LIST_LIMIT,
+  countByStatus,
+  filterCmsItems,
+  type CmsNoun,
+} from "@/lib/admin/cms";
 import { formatDate, toWitaDate } from "@/lib/format/date";
 import { CONTENT_STATUS_LABELS } from "@/lib/format/labels";
 import { cn, listHref } from "@/lib/utils";
@@ -108,6 +113,12 @@ export function CmsIndex({
           </Button>
         </form>
       </div>
+
+      {rows.length >= CMS_LIST_LIMIT ? (
+        <p className="border-b border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+          {`Daftar ini hanya memuat ${CMS_LIST_LIMIT} ${noun}. Pencarian dan jumlah per status hanya mencakup ${noun} yang dimuat.`}
+        </p>
+      ) : null}
 
       {visible.length ? (
         <>

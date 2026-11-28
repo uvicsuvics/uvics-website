@@ -8,7 +8,9 @@ import {
   filterCmsItems,
   noticeMessage,
   pageFormSchema,
+  pageToForm,
   programFormSchema,
+  programToForm,
   slugify,
   statusAction,
   toPagePayload,
@@ -156,6 +158,39 @@ describe("skema dan payload form", () => {
     expect(
       toPagePayload({ title: " Tentang ", slug: "tentang", content: "Isi", meta_title: " ", meta_description: "Ringkas" }),
     ).toEqual({ title: "Tentang", slug: "tentang", content: "Isi", meta_title: null, meta_description: "Ringkas" });
+  });
+
+  it("payload yang dipetakan balik menjadi nilai form ternormalisasi untuk reset setelah simpan", () => {
+    const pagePayload = toPagePayload({
+      title: " Tentang ",
+      slug: "tentang",
+      content: "Isi",
+      meta_title: "  ",
+      meta_description: "",
+    });
+    expect(pageToForm(pagePayload)).toEqual({
+      title: "Tentang",
+      slug: "tentang",
+      content: "Isi",
+      meta_title: "",
+      meta_description: "",
+    });
+    expect(pageToForm()).toEqual({ title: "", slug: "", content: "", meta_title: "", meta_description: "" });
+    const programPayload = toProgramPayload({
+      name: " KABEL ",
+      slug: "kabel",
+      short_description: " ",
+      description: "",
+      display_order: 2,
+    });
+    expect(programToForm(programPayload)).toEqual({
+      name: "KABEL",
+      slug: "kabel",
+      short_description: "",
+      description: "",
+      display_order: 2,
+    });
+    expect(programToForm().display_order).toBe(0);
   });
 
   it("skema program menolak urutan bukan bilangan bulat", () => {

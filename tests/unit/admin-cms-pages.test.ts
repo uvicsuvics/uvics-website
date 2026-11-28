@@ -113,6 +113,17 @@ describe("/admin/pages", () => {
     expect(await renderList({ notice: "<script>" })).not.toContain('role="status"');
   });
 
+  it("memberi tanda bila daftar mencapai batas 100 baris dari backend", async () => {
+    backend.listAdminPages.mockResolvedValue(
+      Array.from({ length: 100 }, (_, i) => page({ id: `${ID}-${i}`, slug: `halaman-${i}` })),
+    );
+    expect(await renderList()).toContain(
+      "Daftar ini hanya memuat 100 halaman. Pencarian dan jumlah per status hanya mencakup halaman yang dimuat.",
+    );
+    backend.listAdminPages.mockResolvedValue([page()]);
+    expect(await renderList()).not.toContain("hanya memuat");
+  });
+
   it("kosong tanpa data mengajak membuat halaman", async () => {
     backend.listAdminPages.mockResolvedValue([]);
     const html = await renderList();

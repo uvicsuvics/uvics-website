@@ -1,12 +1,8 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  AppError,
-  toFailure,
-  type OperationResult,
-} from "@/lib/backend/errors";
+import { requirePageAdmin } from "@/lib/auth/page";
+import { toFailure, type OperationResult } from "@/lib/backend/errors";
 import { serverClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
@@ -32,22 +28,17 @@ export async function mutate<T>(
 }
 
 /**
- * Muat data admin untuk Server Component. Sesi yang hilang atau bukan admin diarahkan ke login
- * (seperti requirePageAdmin); galat lain dikembalikan sebagai hasil aman untuk ErrorState.
+ * Muat data admin untuk Server Component. Hanya cek admin (requirePageAdmin, di-cache per request
+ * bersama layout) yang mengarahkan ke login. Galat dari `load` selalu menjadi hasil aman untuk
+ * ErrorState, termasuk FORBIDDEN dari query yang ditolak izin (42501) untuk admin yang sah.
  */
 export async function loadForAdmin<T>(
   load: (client: Client) => Promise<T>,
 ): Promise<OperationResult<T>> {
-  let result: OperationResult<T>;
+  await requirePageAdmin();
   try {
-    result = { ok: true, data: await load(await serverClient()) };
+    return { ok: true, data: await load(await serverClient()) };
   } catch (error) {
-    if (
-      error instanceof AppError &&
-      (error.code === "UNAUTHENTICATED" || error.code === "FORBIDDEN")
-    )
-      redirect("/admin/login");
-    result = toFailure(error);
+    return toFailure(error);
   }
-  return result;
 }

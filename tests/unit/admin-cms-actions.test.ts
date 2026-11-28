@@ -140,6 +140,15 @@ describe("Server Action pengaturan", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/admin/settings", "layout");
   });
 
+  it("null mengosongkan key opsional (K2)", async () => {
+    client.rpc.mockResolvedValue({
+      data: [{ key: "instagram_url", value: null, updated_at: ts, updated_by: null }],
+      error: null,
+    });
+    expect(await updateSettingsAction({ instagram_url: null })).toEqual({ ok: true, data: null });
+    expect(client.rpc).toHaveBeenCalledWith("update_website_settings", { p_values: { instagram_url: null } });
+  });
+
   it("key di luar allowlist ditolak sebelum RPC", async () => {
     expect(await updateSettingsAction({ secret_key: "x" })).toMatchObject({
       ok: false,
@@ -158,9 +167,24 @@ describe("loadForAdmin", () => {
     });
   });
 
-  it("sesi kedaluwarsa diarahkan ke login", async () => {
-    await expect(loadForAdmin(async () => Promise.reject(new AppError("UNAUTHENTICATED")))).rejects.toThrow(
-      "NEXT_REDIRECT:/admin/login",
-    );
+  it("sesi kedaluwarsa atau bukan admin diarahkan ke login tanpa memuat data", async () => {
+    const load = vi.fn(async () => 1);
+    for (const code of ["UNAUTHENTICATED", "FORBIDDEN"] as const) {
+      requireAdmin.mockRejectedValueOnce(new AppError(code));
+      await expect(loadForAdmin(load)).rejects.toThrow("NEXT_REDIRECT:/admin/login");
+    }
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("query yang ditolak izin (42501) untuk admin sah tampil sebagai galat, bukan redirect", async () => {
+    const denied = async () => {
+      throw new AppError("FORBIDDEN");
+    };
+    expect(await loadForAdmin(denied)).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+    expect(await loadForAdmin(async () => Promise.reject(new AppError("UNAUTHENTICATED")))).toMatchObject({
+      ok: false,
+      error: { code: "UNAUTHENTICATED" },
+    });
+    expect(redirect).not.toHaveBeenCalled();
   });
 });

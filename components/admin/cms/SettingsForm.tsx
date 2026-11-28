@@ -9,10 +9,12 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { callAction, cmsErrorMap, cmsFailureView } from "@/lib/admin/cms";
 import {
+  applySettings,
   changedSettings,
   SETTINGS_CLEARED_MESSAGE,
   SETTINGS_KEYS,
   settingsFormSchema,
+  type SettingsChanges,
   type SettingsFormValues,
 } from "@/lib/admin/settings";
 import { cn } from "@/lib/utils";
@@ -136,8 +138,7 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
     tone: "success" | "error";
     message: string;
   } | null>(null);
-  const [confirming, setConfirming] =
-    useState<Partial<SettingsFormValues> | null>(null);
+  const [confirming, setConfirming] = useState<SettingsChanges | null>(null);
   const {
     register,
     handleSubmit,
@@ -157,12 +158,12 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
   const registrationOpen =
     values.registration_open ?? baseline.registration_open;
 
-  const save = (changes: Partial<SettingsFormValues>) =>
+  const save = (changes: SettingsChanges) =>
     startTransition(async () => {
       setConfirming(null);
       const result = await callAction(() => updateSettingsAction(changes));
       if (result.ok) {
-        const next = { ...baseline, ...changes };
+        const next = applySettings(baseline, changes);
         setBaseline(next);
         reset(next);
         setBanner({
@@ -337,7 +338,7 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
           </section>
         </div>
       </div>
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3 shadow-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <p className="text-sm text-gray-600">
           {changeCount
             ? `${changeCount} perubahan belum disimpan.`

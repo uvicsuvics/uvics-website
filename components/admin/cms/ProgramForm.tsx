@@ -15,6 +15,7 @@ import {
   cmsErrorMap,
   cmsFailureView,
   programFormSchema,
+  programToForm,
   slugify,
   toProgramPayload,
   type FailureError,
@@ -25,7 +26,8 @@ import { CmsFormShell, CmsSection } from "./CmsFormShell";
 import { dismissNotice } from "./CmsNotice";
 import { FormField } from "./FormField";
 
-// Field departemen (U05, programs.department_id dari #30) ditambahkan di sini setelah kolomnya ada.
+// Pilihan departemen pengelola (programs.department_id, #83) adalah tindak lanjut. Payload form tidak
+// memuat department_id: create membuat program tanpa pengelola, update mempertahankan pengelola tersimpan.
 const FIELDS = [
   "name",
   "slug",
@@ -45,19 +47,14 @@ export function ProgramForm({ program, statusSlot }: ProgramFormProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [banner, setBanner] = useState("");
-  const defaults: ProgramFormValues = {
-    name: program?.name ?? "",
-    slug: program?.slug ?? "",
-    short_description: program?.short_description ?? "",
-    description: program?.description ?? "",
-    display_order: program?.display_order ?? 0,
-  };
+  const defaults = programToForm(program);
   const {
     register,
     handleSubmit,
     setError,
     setValue,
     getFieldState,
+    reset,
     control,
     formState: { errors, isDirty },
   } = useForm<ProgramFormValues>({
@@ -90,11 +87,12 @@ export function ProgramForm({ program, statusSlot }: ProgramFormProps) {
         const result = await callAction(() =>
           updateProgramAction(program.id, payload),
         );
-        if (result.ok)
-          router.replace(`/admin/programs/${program.id}?notice=saved`, {
-            scroll: false,
-          });
-        else fail(result.error);
+        if (!result.ok) return fail(result.error);
+        // Update tanpa perubahan tidak mengganti updated_at (key form), jadi bersihkan dirty di sini.
+        reset(programToForm(payload));
+        router.replace(`/admin/programs/${program.id}?notice=saved`, {
+          scroll: false,
+        });
         return;
       }
       const result = await callAction(() => createProgramAction(payload));

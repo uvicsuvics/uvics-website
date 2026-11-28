@@ -30,8 +30,16 @@ export const SETTINGS_KEYS: readonly SettingsKey[] = [
   "registration_open",
 ];
 
+/** Key teks yang tidak boleh dikosongkan (K2): backend menolak null untuk identitas wajib. */
+const REQUIRED_KEYS: readonly TextKey[] = ["organization_name", "website_title"];
+
+/** Key yang berubah: string baru, null untuk mengosongkan key opsional, atau boolean pendaftaran. */
+export type SettingsChanges = Partial<
+  Record<TextKey, string | null> & { registration_open: boolean }
+>;
+
 export const SETTINGS_CLEARED_MESSAGE =
-  "Belum bisa dikosongkan. Isi nilai baru atau kembalikan nilai lama.";
+  "Wajib diisi. Isi nilai baru atau kembalikan nilai lama.";
 
 // Validasi klien mengikuti reader publik read_public_settings() (D03) agar nilai yang
 // tersimpan tidak diam-diam disembunyikan di website. Ubah bersama migration reader.
@@ -110,21 +118,36 @@ function normalized(key: TextKey, value: string): string {
 
 /**
  * Hanya key yang berubah yang dikirim, karena setiap key yang dikirim ditulis ulang dan diaudit.
- * Key berisi yang dikosongkan dilaporkan di `cleared`: kontrak #30 belum bisa menghapus nilai.
+ * Key opsional yang dikosongkan dikirim sebagai null (K2); identitas wajib yang dikosongkan
+ * dilaporkan di `cleared` dan tidak dikirim.
  */
 export function changedSettings(
   initial: SettingsFormValues,
   values: SettingsFormValues,
-): { changes: Partial<SettingsFormValues>; cleared: TextKey[] } {
-  const changes: Partial<SettingsFormValues> = {};
+): { changes: SettingsChanges; cleared: TextKey[] } {
+  const changes: SettingsChanges = {};
   const cleared: TextKey[] = [];
   if (values.registration_open !== initial.registration_open)
     changes.registration_open = values.registration_open;
   for (const key of TEXT_KEYS) {
     const next = normalized(key, values[key]);
     if (next === initial[key]) continue;
-    if (next === "") cleared.push(key);
-    else changes[key] = next;
+    if (next !== "") changes[key] = next;
+    else if (REQUIRED_KEYS.includes(key)) cleared.push(key);
+    else changes[key] = null;
   }
   return { changes, cleared };
+}
+
+/** Baseline baru setelah simpan sukses; key yang dikosongkan (null) kembali menjadi "". */
+export function applySettings(
+  baseline: SettingsFormValues,
+  changes: SettingsChanges,
+): SettingsFormValues {
+  const next = { ...baseline };
+  for (const key of TEXT_KEYS)
+    if (key in changes) next[key] = changes[key] ?? "";
+  if (changes.registration_open !== undefined)
+    next.registration_open = changes.registration_open;
+  return next;
 }

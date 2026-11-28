@@ -15,6 +15,7 @@ import {
   cmsErrorMap,
   cmsFailureView,
   pageFormSchema,
+  pageToForm,
   slugify,
   toPagePayload,
   type FailureError,
@@ -44,19 +45,14 @@ export function PageForm({ page, statusSlot }: PageFormProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [banner, setBanner] = useState("");
-  const defaults: PageFormValues = {
-    title: page?.title ?? "",
-    slug: page?.slug ?? "",
-    content: page?.content ?? "",
-    meta_title: page?.meta_title ?? "",
-    meta_description: page?.meta_description ?? "",
-  };
+  const defaults = pageToForm(page);
   const {
     register,
     handleSubmit,
     setError,
     setValue,
     getFieldState,
+    reset,
     control,
     formState: { errors, isDirty },
   } = useForm<PageFormValues>({
@@ -90,11 +86,12 @@ export function PageForm({ page, statusSlot }: PageFormProps) {
         const result = await callAction(() =>
           updatePageAction(page.id, payload),
         );
-        if (result.ok)
-          router.replace(`/admin/pages/${page.id}?notice=saved`, {
-            scroll: false,
-          });
-        else fail(result.error);
+        if (!result.ok) return fail(result.error);
+        // Update tanpa perubahan tidak mengganti updated_at (key form), jadi bersihkan dirty di sini.
+        reset(pageToForm(payload));
+        router.replace(`/admin/pages/${page.id}?notice=saved`, {
+          scroll: false,
+        });
         return;
       }
       const result = await callAction(() => createPageAction(payload));
