@@ -449,13 +449,32 @@ begin
 
   select * into strict audit_rec from public.audit_logs
   where action = 'COMPETITION_CREATED' and entity_id = c_id;
-  if audit_rec.actor_id <> '00000000-0000-4000-8000-000000000001'
-     or audit_rec.new_values->>'slug' <> 'new-audited-comp'
-     or audit_rec.new_values->>'registration_url' <> 'https://uvics.id/register-v1' then
-    raise exception 'COMPETITION_CREATED audit log mismatch';
+  if audit_rec.actor_id is distinct from '00000000-0000-4000-8000-000000000001'::uuid
+     or audit_rec.old_values is distinct from '{}'::jsonb
+     or audit_rec.new_values->>'title' is distinct from 'New Audited Comp'
+     or audit_rec.new_values->>'slug' is distinct from 'new-audited-comp'
+     or audit_rec.new_values->>'registration_url' is distinct from 'https://uvics.id/register-v1'
+     or not (audit_rec.new_values ? 'guidebook_url')
+     or audit_rec.new_values->'guidebook_url' is distinct from 'null'::jsonb then
+    raise exception 'COMPETITION_CREATED audit log mismatch: %', to_jsonb(audit_rec);
   end if;
 
-  -- Update competition (publication_status diabaikan, URL lama & baru serta changed tercatat di audit)
+  -- Patch yang bukan objek JSON harus ditolak 23514 (tidak boleh mengosongkan poster lewat array)
+  begin
+    perform public.update_competition(c_id, '["poster"]'::jsonb);
+    raise exception 'non-object competition patch accepted';
+  exception when check_violation then null; end;
+
+  -- Update tanpa perubahan kolom tidak menggeser updated_at dan tidak menulis audit
+  perform public.update_competition(c_id, jsonb_build_object(
+    'title', 'New Audited Comp',
+    'publication_status', 'PUBLISHED'
+  ));
+  if exists (select from public.audit_logs where action = 'COMPETITION_UPDATED' and entity_id = c_id) then
+    raise exception 'no-op update_competition must not write audit log';
+  end if;
+
+  -- Update competition (publication_status diabaikan, URL lama & baru serta changed_fields tercatat di audit)
   c_res := public.update_competition(c_id, jsonb_build_object(
     'title', 'Updated Audited Comp',
     'description', 'Deskripsi lomba',
@@ -471,12 +490,16 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'COMPETITION_UPDATED' and entity_id = c_id;
-  if audit_rec.old_values->>'title' <> 'New Audited Comp'
-     or audit_rec.new_values->>'title' <> 'Updated Audited Comp'
-     or audit_rec.old_values->>'registration_url' <> 'https://uvics.id/register-v1'
-     or audit_rec.new_values->>'registration_url' <> 'https://uvics.id/register-v2'
-     or audit_rec.new_values->>'guidebook_url' <> 'https://uvics.id/guidebook'
-     or audit_rec.new_values->'changed' <> '["description","guidebook_url","registration_url","title"]'::jsonb then
+  if audit_rec.old_values->>'title' is distinct from 'New Audited Comp'
+     or audit_rec.new_values->>'title' is distinct from 'Updated Audited Comp'
+     or audit_rec.old_values->>'slug' is distinct from 'new-audited-comp'
+     or audit_rec.new_values->>'slug' is distinct from 'new-audited-comp'
+     or audit_rec.old_values->>'registration_url' is distinct from 'https://uvics.id/register-v1'
+     or audit_rec.new_values->>'registration_url' is distinct from 'https://uvics.id/register-v2'
+     or not (audit_rec.old_values ? 'guidebook_url')
+     or audit_rec.old_values->'guidebook_url' is distinct from 'null'::jsonb
+     or audit_rec.new_values->>'guidebook_url' is distinct from 'https://uvics.id/guidebook'
+     or audit_rec.new_values->'changed_fields' is distinct from '["description","guidebook_url","registration_url","title"]'::jsonb then
     raise exception 'COMPETITION_UPDATED audit log mismatch: %', to_jsonb(audit_rec);
   end if;
 
@@ -487,6 +510,10 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'COMPETITION_PUBLISHED' and entity_id = c_id;
+  if audit_rec.old_values is distinct from '{"publication_status":"DRAFT"}'::jsonb
+     or audit_rec.new_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb then
+    raise exception 'COMPETITION_PUBLISHED audit log mismatch: %', to_jsonb(audit_rec);
+  end if;
 
   -- Delete competition
   perform public.delete_competition(c_id);
@@ -495,6 +522,10 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'COMPETITION_DELETED' and entity_id = c_id;
+  if audit_rec.old_values is distinct from '{"title":"Updated Audited Comp","slug":"new-audited-comp"}'::jsonb
+     or audit_rec.new_values is distinct from '{}'::jsonb then
+    raise exception 'COMPETITION_DELETED audit log mismatch: %', to_jsonb(audit_rec);
+  end if;
 
   -- 3. Achievements: Create (dengan cover_image, certificate_file, members) -> Update -> Publish -> Delete
   -- Validasi media sertifikat: kategori bukan certificate harus ditolak
@@ -531,6 +562,10 @@ begin
 
   select * into strict audit_rec from public.audit_logs
   where action = 'ACHIEVEMENT_CREATED' and entity_id = a_id;
+  if audit_rec.old_values is distinct from '{}'::jsonb
+     or audit_rec.new_values is distinct from '{"title":"New Audited Ach","slug":"new-audited-ach"}'::jsonb then
+    raise exception 'ACHIEVEMENT_CREATED audit log mismatch: %', to_jsonb(audit_rec);
+  end if;
 
   -- Verifikasi relasi sertifikat dan members
   if (select certificate_file from public.achievement_certificates where achievement_id = a_id) <> '00000000-0000-4000-8000-000000000903' then
@@ -547,7 +582,18 @@ begin
     raise exception 'get_admin_achievement result mismatch';
   end if;
 
-  -- Update achievement (audit mencatat changed tanpa nama member)
+  -- Patch bukan objek ditolak 23514; members: null tanpa perubahan tidak menulis audit
+  begin
+    perform public.update_achievement(a_id, '["cover_image"]'::jsonb);
+    raise exception 'non-object achievement patch accepted';
+  exception when check_violation then null; end;
+
+  perform public.update_achievement(a_id, '{"members": null}'::jsonb);
+  if exists (select from public.audit_logs where action = 'ACHIEVEMENT_UPDATED' and entity_id = a_id) then
+    raise exception 'no-op update_achievement must not write audit log';
+  end if;
+
+  -- Update achievement (audit mencatat changed_fields tanpa nama member)
   a_res := public.update_achievement(a_id, jsonb_build_object(
     'ranking', 'Juara Umum',
     'publication_status', 'PUBLISHED',
@@ -564,7 +610,12 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'ACHIEVEMENT_UPDATED' and entity_id = a_id;
-  if audit_rec.new_values->'changed' <> '["members","ranking"]'::jsonb
+  if audit_rec.old_values->>'title' is distinct from 'New Audited Ach'
+     or audit_rec.old_values->>'slug' is distinct from 'new-audited-ach'
+     or audit_rec.new_values->>'title' is distinct from 'New Audited Ach'
+     or audit_rec.new_values->>'slug' is distinct from 'new-audited-ach'
+     or audit_rec.new_values->'changed_fields' is distinct from '["members","ranking"]'::jsonb
+     or audit_rec.new_values ? 'changed'
      or audit_rec.new_values::text like '%Nama Rahasia Audit%'
      or audit_rec.old_values::text like '%Peserta Eksternal%' then
     raise exception 'ACHIEVEMENT_UPDATED audit log mismatch or leaked member name: %', to_jsonb(audit_rec);
@@ -577,6 +628,10 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'ACHIEVEMENT_PUBLISHED' and entity_id = a_id;
+  if audit_rec.old_values is distinct from '{"publication_status":"DRAFT"}'::jsonb
+     or audit_rec.new_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb then
+    raise exception 'ACHIEVEMENT_PUBLISHED audit log mismatch: %', to_jsonb(audit_rec);
+  end if;
 
   -- Delete achievement (cascade ke sertifikat dan anggota)
   perform public.delete_achievement(a_id);
@@ -587,6 +642,10 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'ACHIEVEMENT_DELETED' and entity_id = a_id;
+  if audit_rec.old_values is distinct from '{"title":"New Audited Ach","slug":"new-audited-ach"}'::jsonb
+     or audit_rec.new_values is distinct from '{}'::jsonb then
+    raise exception 'ACHIEVEMENT_DELETED audit log mismatch: %', to_jsonb(audit_rec);
+  end if;
 
   -- 4. Projects: Create -> Update -> Publish -> Delete
   -- Media intent 902 yang sudah diikat ke achievement harus ditolak bila dipakai project
@@ -618,8 +677,13 @@ begin
 
   select * into strict audit_rec from public.audit_logs
   where action = 'PROJECT_CREATED' and entity_id = p_id;
-  if audit_rec.new_values->>'project_url' <> 'https://uvics.id/proj-v1' then
-    raise exception 'PROJECT_CREATED audit log mismatch';
+  if audit_rec.old_values is distinct from '{}'::jsonb
+     or audit_rec.new_values->>'title' is distinct from 'New Audited Project'
+     or audit_rec.new_values->>'slug' is distinct from 'new-audited-project'
+     or audit_rec.new_values->>'project_url' is distinct from 'https://uvics.id/proj-v1'
+     or not (audit_rec.new_values ? 'repository_url')
+     or audit_rec.new_values->'repository_url' is distinct from 'null'::jsonb then
+    raise exception 'PROJECT_CREATED audit log mismatch: %', to_jsonb(audit_rec);
   end if;
 
   admin_proj := public.get_admin_project(p_id);
@@ -628,7 +692,18 @@ begin
     raise exception 'get_admin_project result mismatch';
   end if;
 
-  -- Update project (URL lama & baru serta changed tercatat di audit, tanpa nama member)
+  -- Patch bukan objek ditolak 23514; no-op update tidak menulis audit
+  begin
+    perform public.update_project(p_id, '["cover_image"]'::jsonb);
+    raise exception 'non-object project patch accepted';
+  exception when check_violation then null; end;
+
+  perform public.update_project(p_id, '{"members": null}'::jsonb);
+  if exists (select from public.audit_logs where action = 'PROJECT_UPDATED' and entity_id = p_id) then
+    raise exception 'no-op update_project must not write audit log';
+  end if;
+
+  -- Update project (URL lama & baru serta changed_fields tercatat di audit, tanpa nama member)
   p_res := public.update_project(p_id, jsonb_build_object(
     'title', 'Updated Project Title',
     'project_url', 'https://uvics.id/proj-v2',
@@ -643,10 +718,17 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'PROJECT_UPDATED' and entity_id = p_id;
-  if audit_rec.old_values->>'project_url' <> 'https://uvics.id/proj-v1'
-     or audit_rec.new_values->>'project_url' <> 'https://uvics.id/proj-v2'
-     or audit_rec.new_values->>'repository_url' <> 'https://github.com/uvics/proj'
-     or audit_rec.new_values->'changed' <> '["members","project_url","repository_url","title"]'::jsonb
+  if audit_rec.old_values->>'title' is distinct from 'New Audited Project'
+     or audit_rec.old_values->>'slug' is distinct from 'new-audited-project'
+     or audit_rec.old_values->>'project_url' is distinct from 'https://uvics.id/proj-v1'
+     or not (audit_rec.old_values ? 'repository_url')
+     or audit_rec.old_values->'repository_url' is distinct from 'null'::jsonb
+     or audit_rec.new_values->>'title' is distinct from 'Updated Project Title'
+     or audit_rec.new_values->>'slug' is distinct from 'new-audited-project'
+     or audit_rec.new_values->>'project_url' is distinct from 'https://uvics.id/proj-v2'
+     or audit_rec.new_values->>'repository_url' is distinct from 'https://github.com/uvics/proj'
+     or audit_rec.new_values->'changed_fields' is distinct from '["members","project_url","repository_url","title"]'::jsonb
+     or audit_rec.new_values ? 'changed'
      or audit_rec.new_values::text like '%Kontributor Rahasia%' then
     raise exception 'PROJECT_UPDATED audit log mismatch: %', to_jsonb(audit_rec);
   end if;
@@ -658,6 +740,10 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'PROJECT_PUBLISHED' and entity_id = p_id;
+  if audit_rec.old_values is distinct from '{"publication_status":"DRAFT"}'::jsonb
+     or audit_rec.new_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb then
+    raise exception 'PROJECT_PUBLISHED audit log mismatch: %', to_jsonb(audit_rec);
+  end if;
 
   -- Delete project
   perform public.delete_project(p_id);
@@ -667,6 +753,10 @@ begin
   end if;
   select * into strict audit_rec from public.audit_logs
   where action = 'PROJECT_DELETED' and entity_id = p_id;
+  if audit_rec.old_values is distinct from '{"title":"Updated Project Title","slug":"new-audited-project"}'::jsonb
+     or audit_rec.new_values is distinct from '{}'::jsonb then
+    raise exception 'PROJECT_DELETED audit log mismatch: %', to_jsonb(audit_rec);
+  end if;
 
   -- 5. P0002 saat ID tidak ditemukan
   begin

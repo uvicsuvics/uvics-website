@@ -99,6 +99,9 @@ begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
   end if;
+  if jsonb_typeof(p_values) is distinct from 'object' then
+    raise check_violation using message = 'Payload lomba harus berupa objek JSON';
+  end if;
 
   v_title := p_values->>'title';
   v_slug := p_values->>'slug';
@@ -155,8 +158,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   previous public.competitions;
   r public.competitions;
-  v_poster text;
-  v_changed jsonb;
+  v_changed text[];
 begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
@@ -166,40 +168,36 @@ begin
   if not found then
     raise no_data_found;
   end if;
+  if jsonb_typeof(p_changes) is distinct from 'object' then
+    raise check_violation using message = 'Patch lomba harus berupa objek JSON';
+  end if;
 
+  r := previous;
+  r.title := coalesce(p_changes->>'title', previous.title);
+  r.slug := coalesce(p_changes->>'slug', previous.slug);
+  r.organizer := coalesce(p_changes->>'organizer', previous.organizer);
+  if p_changes ? 'description' then r.description := coalesce(p_changes->>'description', ''); end if;
+  if p_changes ? 'category' then r.category := p_changes->>'category'; end if;
+  if p_changes ? 'level' then r.level := (p_changes->>'level')::public.content_level; end if;
+  if p_changes ? 'registration_deadline' then r.registration_deadline := (p_changes->>'registration_deadline')::date; end if;
+  if p_changes ? 'competition_date' then r.competition_date := (p_changes->>'competition_date')::date; end if;
+  if p_changes ? 'registration_url' then r.registration_url := p_changes->>'registration_url'; end if;
+  if p_changes ? 'guidebook_url' then r.guidebook_url := p_changes->>'guidebook_url'; end if;
   if p_changes ? 'poster' then
-    v_poster := private.validate_content_media(
+    r.poster := private.validate_content_media(
       p_changes->>'poster',
       'image',
       array['poster', 'thumbnail', 'gallery'],
       'competition',
       p_id
     );
-  else
-    v_poster := previous.poster;
   end if;
+  if p_changes ? 'team_size' then r.team_size := p_changes->>'team_size'; end if;
+  if p_changes ? 'eligibility' then r.eligibility := p_changes->>'eligibility'; end if;
+  if p_changes ? 'status' then r.status := (p_changes->>'status')::public.competition_status; end if;
+  if p_changes ? 'featured' then r.featured := (p_changes->>'featured')::boolean; end if;
 
-  update public.competitions
-  set
-    title = coalesce(p_changes->>'title', previous.title),
-    slug = coalesce(p_changes->>'slug', previous.slug),
-    organizer = coalesce(p_changes->>'organizer', previous.organizer),
-    description = case when p_changes ? 'description' then coalesce(p_changes->>'description', '') else previous.description end,
-    category = case when p_changes ? 'category' then p_changes->>'category' else previous.category end,
-    level = case when p_changes ? 'level' then (p_changes->>'level')::public.content_level else previous.level end,
-    registration_deadline = case when p_changes ? 'registration_deadline' then (p_changes->>'registration_deadline')::date else previous.registration_deadline end,
-    competition_date = case when p_changes ? 'competition_date' then (p_changes->>'competition_date')::date else previous.competition_date end,
-    registration_url = case when p_changes ? 'registration_url' then p_changes->>'registration_url' else previous.registration_url end,
-    guidebook_url = case when p_changes ? 'guidebook_url' then p_changes->>'guidebook_url' else previous.guidebook_url end,
-    poster = v_poster,
-    team_size = case when p_changes ? 'team_size' then p_changes->>'team_size' else previous.team_size end,
-    eligibility = case when p_changes ? 'eligibility' then p_changes->>'eligibility' else previous.eligibility end,
-    status = case when p_changes ? 'status' then (p_changes->>'status')::public.competition_status else previous.status end,
-    featured = case when p_changes ? 'featured' then (p_changes->>'featured')::boolean else previous.featured end
-  where id = p_id
-  returning * into r;
-
-  v_changed := to_jsonb(array_remove(array[
+  v_changed := array_remove(array[
     case when r.category is distinct from previous.category then 'category' end,
     case when r.competition_date is distinct from previous.competition_date then 'competition_date' end,
     case when r.description is distinct from previous.description then 'description' end,
@@ -215,7 +213,30 @@ begin
     case when r.status is distinct from previous.status then 'status' end,
     case when r.team_size is distinct from previous.team_size then 'team_size' end,
     case when r.title is distinct from previous.title then 'title' end
-  ], null));
+  ], null);
+  if cardinality(v_changed) = 0 then
+    return to_jsonb(previous);
+  end if;
+
+  update public.competitions
+  set
+    title = r.title,
+    slug = r.slug,
+    organizer = r.organizer,
+    description = r.description,
+    category = r.category,
+    level = r.level,
+    registration_deadline = r.registration_deadline,
+    competition_date = r.competition_date,
+    registration_url = r.registration_url,
+    guidebook_url = r.guidebook_url,
+    poster = r.poster,
+    team_size = r.team_size,
+    eligibility = r.eligibility,
+    status = r.status,
+    featured = r.featured
+  where id = p_id
+  returning * into r;
 
   perform private.write_audit(
     auth.uid(),
@@ -233,7 +254,7 @@ begin
       'slug', r.slug,
       'registration_url', r.registration_url,
       'guidebook_url', r.guidebook_url,
-      'changed', v_changed
+      'changed_fields', to_jsonb(v_changed)
     )
   );
 
@@ -323,6 +344,9 @@ begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
   end if;
+  if jsonb_typeof(p_values) is distinct from 'object' then
+    raise check_violation using message = 'Payload prestasi harus berupa objek JSON';
+  end if;
 
   v_title := p_values->>'title';
   v_slug := p_values->>'slug';
@@ -389,14 +413,16 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   previous public.achievements;
   r public.achievements;
-  v_cover text;
   v_prev_cert text;
   v_new_cert text;
+  v_prev_members jsonb;
+  v_new_members jsonb;
+  v_members_changed boolean := false;
   v_member jsonb;
   v_m_id uuid;
   v_m_name text;
   v_m_role text;
-  v_changed jsonb;
+  v_changed text[];
 begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
@@ -406,39 +432,34 @@ begin
   if not found then
     raise no_data_found;
   end if;
+  if jsonb_typeof(p_changes) is distinct from 'object' then
+    raise check_violation using message = 'Patch prestasi harus berupa objek JSON';
+  end if;
 
   select certificate_file into v_prev_cert from public.achievement_certificates where achievement_id = p_id;
   v_new_cert := v_prev_cert;
 
+  r := previous;
+  r.title := coalesce(p_changes->>'title', previous.title);
+  r.slug := coalesce(p_changes->>'slug', previous.slug);
+  r.competition_name := coalesce(p_changes->>'competition_name', previous.competition_name);
+  if p_changes ? 'organizer' then r.organizer := p_changes->>'organizer'; end if;
+  if p_changes ? 'level' then r.level := (p_changes->>'level')::public.content_level; end if;
+  r.ranking := coalesce(p_changes->>'ranking', previous.ranking);
+  if p_changes ? 'achievement_date' then r.achievement_date := (p_changes->>'achievement_date')::date; end if;
+  if p_changes ? 'description' then r.description := coalesce(p_changes->>'description', ''); end if;
   if p_changes ? 'cover_image' then
-    v_cover := private.validate_content_media(
+    r.cover_image := private.validate_content_media(
       p_changes->>'cover_image',
       'image',
       array['poster', 'thumbnail', 'gallery'],
       'achievement',
       p_id
     );
-  else
-    v_cover := previous.cover_image;
   end if;
-
-  update public.achievements
-  set
-    title = coalesce(p_changes->>'title', previous.title),
-    slug = coalesce(p_changes->>'slug', previous.slug),
-    competition_name = coalesce(p_changes->>'competition_name', previous.competition_name),
-    organizer = case when p_changes ? 'organizer' then p_changes->>'organizer' else previous.organizer end,
-    level = case when p_changes ? 'level' then (p_changes->>'level')::public.content_level else previous.level end,
-    ranking = coalesce(p_changes->>'ranking', previous.ranking),
-    achievement_date = case when p_changes ? 'achievement_date' then (p_changes->>'achievement_date')::date else previous.achievement_date end,
-    description = case when p_changes ? 'description' then coalesce(p_changes->>'description', '') else previous.description end,
-    cover_image = v_cover
-  where id = p_id
-  returning * into r;
 
   if p_changes ? 'certificate_file' then
     if p_changes->>'certificate_file' is null or btrim(p_changes->>'certificate_file') = '' then
-      delete from public.achievement_certificates where achievement_id = p_id;
       v_new_cert := null;
     else
       v_new_cert := private.validate_content_media(
@@ -448,40 +469,98 @@ begin
         'achievement_certificate',
         p_id
       );
-      insert into public.achievement_certificates (achievement_id, certificate_file)
-      values (p_id, v_new_cert)
-      on conflict (achievement_id) do update set certificate_file = excluded.certificate_file;
     end if;
   end if;
 
-  if p_changes ? 'members' and jsonb_typeof(p_changes->'members') = 'array' then
-    delete from public.achievement_members where achievement_id = p_id;
+  if p_changes ? 'members' and p_changes->'members' <> 'null'::jsonb then
+    if jsonb_typeof(p_changes->'members') <> 'array' then
+      raise check_violation using message = 'Daftar member harus berupa array JSON';
+    end if;
     for v_member in select * from jsonb_array_elements(p_changes->'members') loop
+      if jsonb_typeof(v_member) <> 'object' then
+        raise check_violation using message = 'Baris member harus berupa objek JSON';
+      end if;
       v_m_id := (v_member->>'member_id')::uuid;
       v_m_name := v_member->>'member_name';
-      v_m_role := v_member->>'role';
       if v_m_id is null and (v_m_name is null or btrim(v_m_name) = '') then
         raise exception 'Member row must have either member_id or member_name' using errcode = '22023';
       end if;
-      insert into public.achievement_members (achievement_id, member_id, member_name, role)
-      values (p_id, v_m_id, v_m_name, v_m_role);
     end loop;
+
+    select coalesce(jsonb_agg(
+      jsonb_build_object('member_id', am.member_id, 'member_name', am.member_name, 'role', am.role)
+      order by am.member_id nulls last, am.member_name nulls last, am.role nulls last
+    ), '[]'::jsonb)
+    into v_prev_members
+    from public.achievement_members am
+    where am.achievement_id = p_id;
+
+    select coalesce(jsonb_agg(
+      jsonb_build_object(
+        'member_id', (elem->>'member_id')::uuid,
+        'member_name', elem->>'member_name',
+        'role', elem->>'role'
+      )
+      order by (elem->>'member_id')::uuid nulls last, (elem->>'member_name') nulls last, (elem->>'role') nulls last
+    ), '[]'::jsonb)
+    into v_new_members
+    from jsonb_array_elements(p_changes->'members') as elem;
+
+    v_members_changed := v_new_members is distinct from v_prev_members;
   end if;
 
   -- Jangan masukkan nama/PII member ke payload audit; hanya nama kolom yang berubah.
-  v_changed := to_jsonb(array_remove(array[
+  v_changed := array_remove(array[
     case when r.achievement_date is distinct from previous.achievement_date then 'achievement_date' end,
     case when v_new_cert is distinct from v_prev_cert then 'certificate_file' end,
     case when r.competition_name is distinct from previous.competition_name then 'competition_name' end,
     case when r.cover_image is distinct from previous.cover_image then 'cover_image' end,
     case when r.description is distinct from previous.description then 'description' end,
     case when r.level is distinct from previous.level then 'level' end,
-    case when p_changes ? 'members' and jsonb_typeof(p_changes->'members') = 'array' then 'members' end,
+    case when v_members_changed then 'members' end,
     case when r.organizer is distinct from previous.organizer then 'organizer' end,
     case when r.ranking is distinct from previous.ranking then 'ranking' end,
     case when r.slug is distinct from previous.slug then 'slug' end,
     case when r.title is distinct from previous.title then 'title' end
-  ], null));
+  ], null);
+  if cardinality(v_changed) = 0 then
+    return to_jsonb(previous);
+  end if;
+
+  update public.achievements
+  set
+    title = r.title,
+    slug = r.slug,
+    competition_name = r.competition_name,
+    organizer = r.organizer,
+    level = r.level,
+    ranking = r.ranking,
+    achievement_date = r.achievement_date,
+    description = r.description,
+    cover_image = r.cover_image
+  where id = p_id
+  returning * into r;
+
+  if v_new_cert is distinct from v_prev_cert then
+    if v_new_cert is null then
+      delete from public.achievement_certificates where achievement_id = p_id;
+    else
+      insert into public.achievement_certificates (achievement_id, certificate_file)
+      values (p_id, v_new_cert)
+      on conflict (achievement_id) do update set certificate_file = excluded.certificate_file;
+    end if;
+  end if;
+
+  if v_members_changed then
+    delete from public.achievement_members where achievement_id = p_id;
+    for v_member in select * from jsonb_array_elements(p_changes->'members') loop
+      v_m_id := (v_member->>'member_id')::uuid;
+      v_m_name := v_member->>'member_name';
+      v_m_role := v_member->>'role';
+      insert into public.achievement_members (achievement_id, member_id, member_name, role)
+      values (p_id, v_m_id, v_m_name, v_m_role);
+    end loop;
+  end if;
 
   perform private.write_audit(
     auth.uid(),
@@ -489,7 +568,7 @@ begin
     'achievement',
     p_id,
     jsonb_build_object('title', previous.title, 'slug', previous.slug),
-    jsonb_build_object('title', r.title, 'slug', r.slug, 'changed', v_changed)
+    jsonb_build_object('title', r.title, 'slug', r.slug, 'changed_fields', to_jsonb(v_changed))
   );
 
   return to_jsonb(r);
@@ -628,6 +707,9 @@ begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
   end if;
+  if jsonb_typeof(p_values) is distinct from 'object' then
+    raise check_violation using message = 'Payload project harus berupa objek JSON';
+  end if;
 
   v_title := p_values->>'title';
   v_slug := p_values->>'slug';
@@ -689,12 +771,14 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   previous public.projects;
   r public.projects;
-  v_cover text;
+  v_prev_members jsonb;
+  v_new_members jsonb;
+  v_members_changed boolean := false;
   v_member jsonb;
   v_m_id uuid;
   v_m_name text;
   v_m_role text;
-  v_changed jsonb;
+  v_changed text[];
 begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
@@ -704,56 +788,75 @@ begin
   if not found then
     raise no_data_found;
   end if;
+  if jsonb_typeof(p_changes) is distinct from 'object' then
+    raise check_violation using message = 'Patch project harus berupa objek JSON';
+  end if;
 
+  r := previous;
+  r.title := coalesce(p_changes->>'title', previous.title);
+  r.slug := coalesce(p_changes->>'slug', previous.slug);
+  r.summary := coalesce(p_changes->>'summary', previous.summary);
+  if p_changes ? 'description' then r.description := coalesce(p_changes->>'description', ''); end if;
   if p_changes ? 'cover_image' then
-    v_cover := private.validate_content_media(
+    r.cover_image := private.validate_content_media(
       p_changes->>'cover_image',
       'image',
       array['poster', 'thumbnail', 'gallery'],
       'project',
       p_id
     );
-  else
-    v_cover := previous.cover_image;
   end if;
+  if p_changes ? 'project_url' then r.project_url := p_changes->>'project_url'; end if;
+  if p_changes ? 'repository_url' then r.repository_url := p_changes->>'repository_url'; end if;
+  if p_changes ? 'start_date' then r.start_date := (p_changes->>'start_date')::date; end if;
+  if p_changes ? 'end_date' then r.end_date := (p_changes->>'end_date')::date; end if;
+  if p_changes ? 'status' then r.status := (p_changes->>'status')::public.project_status; end if;
+  if p_changes ? 'featured' then r.featured := (p_changes->>'featured')::boolean; end if;
 
-  update public.projects
-  set
-    title = coalesce(p_changes->>'title', previous.title),
-    slug = coalesce(p_changes->>'slug', previous.slug),
-    summary = coalesce(p_changes->>'summary', previous.summary),
-    description = case when p_changes ? 'description' then coalesce(p_changes->>'description', '') else previous.description end,
-    cover_image = v_cover,
-    project_url = case when p_changes ? 'project_url' then p_changes->>'project_url' else previous.project_url end,
-    repository_url = case when p_changes ? 'repository_url' then p_changes->>'repository_url' else previous.repository_url end,
-    start_date = case when p_changes ? 'start_date' then (p_changes->>'start_date')::date else previous.start_date end,
-    end_date = case when p_changes ? 'end_date' then (p_changes->>'end_date')::date else previous.end_date end,
-    status = case when p_changes ? 'status' then (p_changes->>'status')::public.project_status else previous.status end,
-    featured = case when p_changes ? 'featured' then (p_changes->>'featured')::boolean else previous.featured end
-  where id = p_id
-  returning * into r;
-
-  if p_changes ? 'members' and jsonb_typeof(p_changes->'members') = 'array' then
-    delete from public.project_members where project_id = p_id;
+  if p_changes ? 'members' and p_changes->'members' <> 'null'::jsonb then
+    if jsonb_typeof(p_changes->'members') <> 'array' then
+      raise check_violation using message = 'Daftar member harus berupa array JSON';
+    end if;
     for v_member in select * from jsonb_array_elements(p_changes->'members') loop
+      if jsonb_typeof(v_member) <> 'object' then
+        raise check_violation using message = 'Baris member harus berupa objek JSON';
+      end if;
       v_m_id := (v_member->>'member_id')::uuid;
       v_m_name := v_member->>'member_name';
-      v_m_role := v_member->>'role';
       if v_m_id is null and (v_m_name is null or btrim(v_m_name) = '') then
         raise exception 'Member row must have either member_id or member_name' using errcode = '22023';
       end if;
-      insert into public.project_members (project_id, member_id, member_name, role)
-      values (p_id, v_m_id, v_m_name, v_m_role);
     end loop;
+
+    select coalesce(jsonb_agg(
+      jsonb_build_object('member_id', pm.member_id, 'member_name', pm.member_name, 'role', pm.role)
+      order by pm.member_id nulls last, pm.member_name nulls last, pm.role nulls last
+    ), '[]'::jsonb)
+    into v_prev_members
+    from public.project_members pm
+    where pm.project_id = p_id;
+
+    select coalesce(jsonb_agg(
+      jsonb_build_object(
+        'member_id', (elem->>'member_id')::uuid,
+        'member_name', elem->>'member_name',
+        'role', elem->>'role'
+      )
+      order by (elem->>'member_id')::uuid nulls last, (elem->>'member_name') nulls last, (elem->>'role') nulls last
+    ), '[]'::jsonb)
+    into v_new_members
+    from jsonb_array_elements(p_changes->'members') as elem;
+
+    v_members_changed := v_new_members is distinct from v_prev_members;
   end if;
 
   -- Jangan masukkan nama/PII member ke payload audit; catat daftar kolom berubah + URL lama/baru.
-  v_changed := to_jsonb(array_remove(array[
+  v_changed := array_remove(array[
     case when r.cover_image is distinct from previous.cover_image then 'cover_image' end,
     case when r.description is distinct from previous.description then 'description' end,
     case when r.end_date is distinct from previous.end_date then 'end_date' end,
     case when r.featured is distinct from previous.featured then 'featured' end,
-    case when p_changes ? 'members' and jsonb_typeof(p_changes->'members') = 'array' then 'members' end,
+    case when v_members_changed then 'members' end,
     case when r.project_url is distinct from previous.project_url then 'project_url' end,
     case when r.repository_url is distinct from previous.repository_url then 'repository_url' end,
     case when r.slug is distinct from previous.slug then 'slug' end,
@@ -761,7 +864,37 @@ begin
     case when r.status is distinct from previous.status then 'status' end,
     case when r.summary is distinct from previous.summary then 'summary' end,
     case when r.title is distinct from previous.title then 'title' end
-  ], null));
+  ], null);
+  if cardinality(v_changed) = 0 then
+    return to_jsonb(previous);
+  end if;
+
+  update public.projects
+  set
+    title = r.title,
+    slug = r.slug,
+    summary = r.summary,
+    description = r.description,
+    cover_image = r.cover_image,
+    project_url = r.project_url,
+    repository_url = r.repository_url,
+    start_date = r.start_date,
+    end_date = r.end_date,
+    status = r.status,
+    featured = r.featured
+  where id = p_id
+  returning * into r;
+
+  if v_members_changed then
+    delete from public.project_members where project_id = p_id;
+    for v_member in select * from jsonb_array_elements(p_changes->'members') loop
+      v_m_id := (v_member->>'member_id')::uuid;
+      v_m_name := v_member->>'member_name';
+      v_m_role := v_member->>'role';
+      insert into public.project_members (project_id, member_id, member_name, role)
+      values (p_id, v_m_id, v_m_name, v_m_role);
+    end loop;
+  end if;
 
   perform private.write_audit(
     auth.uid(),
@@ -779,7 +912,7 @@ begin
       'slug', r.slug,
       'project_url', r.project_url,
       'repository_url', r.repository_url,
-      'changed', v_changed
+      'changed_fields', to_jsonb(v_changed)
     )
   );
 
