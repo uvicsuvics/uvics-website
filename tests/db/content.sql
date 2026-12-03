@@ -325,6 +325,46 @@ begin
     perform public.get_admin_achievement('00000000-0000-4000-8000-000000000721'::uuid);
     raise exception 'non-admin must not execute get_admin_achievement';
   exception when insufficient_privilege then null; end;
+  begin
+    perform public.update_competition('00000000-0000-4000-8000-000000000712'::uuid, '{"title":"X"}'::jsonb);
+    raise exception 'non-admin must not execute update_competition';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.create_achievement('{"title":"X","slug":"x","competition_name":"C","ranking":"1","achievement_date":"2026-01-01"}'::jsonb);
+    raise exception 'non-admin must not execute create_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.update_achievement('00000000-0000-4000-8000-000000000721'::uuid, '{"title":"X"}'::jsonb);
+    raise exception 'non-admin must not execute update_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.publish_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+    raise exception 'non-admin must not execute publish_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.delete_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+    raise exception 'non-admin must not execute delete_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.create_project('{"title":"X","slug":"x","summary":"S"}'::jsonb);
+    raise exception 'non-admin must not execute create_project';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.update_project('00000000-0000-4000-8000-000000000731'::uuid, '{"title":"X"}'::jsonb);
+    raise exception 'non-admin must not execute update_project';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.publish_project('00000000-0000-4000-8000-000000000731'::uuid);
+    raise exception 'non-admin must not execute publish_project';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.delete_project('00000000-0000-4000-8000-000000000731'::uuid);
+    raise exception 'non-admin must not execute delete_project';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.get_admin_project('00000000-0000-4000-8000-000000000731'::uuid);
+    raise exception 'non-admin must not execute get_admin_project';
+  exception when insufficient_privilege then null; end;
 end$$;
 reset role;
 
@@ -443,7 +483,7 @@ begin
     'featured', true
   ));
   c_id := (c_res->>'id')::uuid;
-  if c_res->>'publication_status' <> 'DRAFT' then
+  if c_res->>'publication_status' is distinct from 'DRAFT' then
     raise exception 'create_competition must always initialize publication_status as DRAFT';
   end if;
 
@@ -482,10 +522,10 @@ begin
     'guidebook_url', 'https://uvics.id/guidebook',
     'publication_status', 'PUBLISHED'
   ));
-  if (select title from public.competitions where id = c_id) <> 'Updated Audited Comp' then
+  if (select title from public.competitions where id = c_id) is distinct from 'Updated Audited Comp' then
     raise exception 'update_competition title failed';
   end if;
-  if (select publication_status from public.competitions where id = c_id) <> 'DRAFT' then
+  if (select publication_status from public.competitions where id = c_id) is distinct from 'DRAFT' then
     raise exception 'update_competition must not modify publication_status';
   end if;
   select * into strict audit_rec from public.audit_logs
@@ -505,7 +545,7 @@ begin
 
   -- Publish competition
   perform public.publish_competition(c_id);
-  if (select publication_status from public.competitions where id = c_id) <> 'PUBLISHED' then
+  if (select publication_status from public.competitions where id = c_id) is distinct from 'PUBLISHED' then
     raise exception 'publish_competition failed';
   end if;
   select * into strict audit_rec from public.audit_logs
@@ -541,6 +581,29 @@ begin
     raise exception 'poster category accepted for certificate';
   exception when sqlstate '22023' then null; end;
 
+  -- members di create_* setara update_*: bukan array atau baris bukan objek ditolak 23514; null = tanpa member
+  begin
+    perform public.create_achievement(jsonb_build_object(
+      'title', 'Object Members Ach', 'slug', 'object-members-ach', 'competition_name', 'C', 'ranking', '1', 'achievement_date', '2026-03-01',
+      'members', jsonb_build_object('member_name', 'X')
+    ));
+    raise exception 'create_achievement accepted non-array members';
+  exception when check_violation then null; end;
+  begin
+    perform public.create_achievement(jsonb_build_object(
+      'title', 'Scalar Member Ach', 'slug', 'scalar-member-ach', 'competition_name', 'C', 'ranking', '1', 'achievement_date', '2026-03-01',
+      'members', jsonb_build_array('X')
+    ));
+    raise exception 'create_achievement accepted non-object member row';
+  exception when check_violation then null; end;
+  a_res := public.create_achievement(jsonb_build_object(
+    'title', 'Null Members Ach', 'slug', 'null-members-ach', 'competition_name', 'C', 'ranking', '1', 'achievement_date', '2026-03-01',
+    'members', null
+  ));
+  if exists (select from public.achievement_members where achievement_id = (a_res->>'id')::uuid) then
+    raise exception 'create_achievement with null members must create no members';
+  end if;
+
   a_res := public.create_achievement(jsonb_build_object(
     'title', 'New Audited Ach',
     'slug', 'new-audited-ach',
@@ -556,7 +619,7 @@ begin
     )
   ));
   a_id := (a_res->>'id')::uuid;
-  if a_res->>'publication_status' <> 'DRAFT' then
+  if a_res->>'publication_status' is distinct from 'DRAFT' then
     raise exception 'create_achievement must always initialize publication_status as DRAFT';
   end if;
 
@@ -568,7 +631,7 @@ begin
   end if;
 
   -- Verifikasi relasi sertifikat dan members
-  if (select certificate_file from public.achievement_certificates where achievement_id = a_id) <> '00000000-0000-4000-8000-000000000903' then
+  if (select certificate_file from public.achievement_certificates where achievement_id = a_id) is distinct from '00000000-0000-4000-8000-000000000903' then
     raise exception 'achievement_certificates insert failed';
   end if;
   if (select count(*) from public.achievement_members where achievement_id = a_id) <> 2 then
@@ -577,8 +640,8 @@ begin
 
   -- get_admin_achievement mengembalikan detail lengkap dengan certificate dan members
   admin_ach := public.get_admin_achievement(a_id);
-  if admin_ach->>'certificate_file' <> '00000000-0000-4000-8000-000000000903'
-     or jsonb_array_length(admin_ach->'members') <> 2 then
+  if admin_ach->>'certificate_file' is distinct from '00000000-0000-4000-8000-000000000903'
+     or jsonb_array_length(admin_ach->'members') is distinct from 2 then
     raise exception 'get_admin_achievement result mismatch';
   end if;
 
@@ -605,7 +668,7 @@ begin
   if (select count(*) from public.achievement_members where achievement_id = a_id) <> 2 then
     raise exception 'achievement_members replace update failed';
   end if;
-  if (select publication_status from public.achievements where id = a_id) <> 'DRAFT' then
+  if (select publication_status from public.achievements where id = a_id) is distinct from 'DRAFT' then
     raise exception 'update_achievement must not modify publication_status';
   end if;
   select * into strict audit_rec from public.audit_logs
@@ -623,7 +686,7 @@ begin
 
   -- Publish achievement
   perform public.publish_achievement(a_id);
-  if (select publication_status from public.achievements where id = a_id) <> 'PUBLISHED' then
+  if (select publication_status from public.achievements where id = a_id) is distinct from 'PUBLISHED' then
     raise exception 'publish_achievement failed';
   end if;
   select * into strict audit_rec from public.audit_logs
@@ -659,6 +722,28 @@ begin
     raise exception 'upload intent already bound to another record accepted';
   exception when sqlstate '22023' then null; end;
 
+  begin
+    perform public.create_project(jsonb_build_object(
+      'title', 'Object Members Project', 'slug', 'object-members-project', 'summary', 'S',
+      'members', jsonb_build_object('member_name', 'X')
+    ));
+    raise exception 'create_project accepted non-array members';
+  exception when check_violation then null; end;
+  begin
+    perform public.create_project(jsonb_build_object(
+      'title', 'Scalar Member Project', 'slug', 'scalar-member-project', 'summary', 'S',
+      'members', jsonb_build_array('X')
+    ));
+    raise exception 'create_project accepted non-object member row';
+  exception when check_violation then null; end;
+  p_res := public.create_project(jsonb_build_object(
+    'title', 'Null Members Project', 'slug', 'null-members-project', 'summary', 'S',
+    'members', null
+  ));
+  if exists (select from public.project_members where project_id = (p_res->>'id')::uuid) then
+    raise exception 'create_project with null members must create no members';
+  end if;
+
   p_res := public.create_project(jsonb_build_object(
     'title', 'New Audited Project',
     'slug', 'new-audited-project',
@@ -671,7 +756,7 @@ begin
     )
   ));
   p_id := (p_res->>'id')::uuid;
-  if p_res->>'publication_status' <> 'DRAFT' then
+  if p_res->>'publication_status' is distinct from 'DRAFT' then
     raise exception 'create_project must always initialize publication_status as DRAFT';
   end if;
 
@@ -687,8 +772,8 @@ begin
   end if;
 
   admin_proj := public.get_admin_project(p_id);
-  if admin_proj->>'title' <> 'New Audited Project'
-     or jsonb_array_length(admin_proj->'members') <> 1 then
+  if admin_proj->>'title' is distinct from 'New Audited Project'
+     or jsonb_array_length(admin_proj->'members') is distinct from 1 then
     raise exception 'get_admin_project result mismatch';
   end if;
 
@@ -713,7 +798,7 @@ begin
       jsonb_build_object('member_name', 'Kontributor Rahasia', 'role', 'Dev')
     )
   ));
-  if (select publication_status from public.projects where id = p_id) <> 'DRAFT' then
+  if (select publication_status from public.projects where id = p_id) is distinct from 'DRAFT' then
     raise exception 'update_project must not modify publication_status';
   end if;
   select * into strict audit_rec from public.audit_logs
@@ -735,7 +820,7 @@ begin
 
   -- Publish project
   perform public.publish_project(p_id);
-  if (select publication_status from public.projects where id = p_id) <> 'PUBLISHED' then
+  if (select publication_status from public.projects where id = p_id) is distinct from 'PUBLISHED' then
     raise exception 'publish_project failed';
   end if;
   select * into strict audit_rec from public.audit_logs
@@ -779,19 +864,19 @@ reset role;
 -- Verifikasi pengikatan reference_type dan reference_id pada private.upload_intents
 do $$
 begin
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000901') <> 'competition'
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000901') is distinct from 'competition'
      or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000901') is null then
     raise exception 'competition poster intent not bound to competition record';
   end if;
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000902') <> 'achievement'
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000902') is distinct from 'achievement'
      or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000902') is null then
     raise exception 'achievement cover_image intent not bound to achievement record';
   end if;
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000903') <> 'achievement_certificate'
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000903') is distinct from 'achievement_certificate'
      or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000903') is null then
     raise exception 'achievement certificate intent not bound to achievement record';
   end if;
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000905') <> 'project'
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000905') is distinct from 'project'
      or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000905') is null then
     raise exception 'project cover_image intent not bound to project record';
   end if;

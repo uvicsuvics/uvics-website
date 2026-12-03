@@ -382,8 +382,14 @@ begin
     values (r.id, v_cert);
   end if;
 
-  if p_values ? 'members' and jsonb_typeof(p_values->'members') = 'array' then
+  if p_values ? 'members' and p_values->'members' <> 'null'::jsonb then
+    if jsonb_typeof(p_values->'members') <> 'array' then
+      raise check_violation using message = 'Daftar member harus berupa array JSON';
+    end if;
     for v_member in select * from jsonb_array_elements(p_values->'members') loop
+      if jsonb_typeof(v_member) <> 'object' then
+        raise check_violation using message = 'Baris member harus berupa objek JSON';
+      end if;
       v_m_id := (v_member->>'member_id')::uuid;
       v_m_name := v_member->>'member_name';
       v_m_role := v_member->>'role';
@@ -735,8 +741,14 @@ begin
     v_id, v_title, v_slug, v_summary, v_description, v_cover, v_proj_url, v_repo_url, v_start_date, v_end_date, v_status, 'DRAFT', v_featured
   ) returning * into r;
 
-  if p_values ? 'members' and jsonb_typeof(p_values->'members') = 'array' then
+  if p_values ? 'members' and p_values->'members' <> 'null'::jsonb then
+    if jsonb_typeof(p_values->'members') <> 'array' then
+      raise check_violation using message = 'Daftar member harus berupa array JSON';
+    end if;
     for v_member in select * from jsonb_array_elements(p_values->'members') loop
+      if jsonb_typeof(v_member) <> 'object' then
+        raise check_violation using message = 'Baris member harus berupa objek JSON';
+      end if;
       v_m_id := (v_member->>'member_id')::uuid;
       v_m_name := v_member->>'member_name';
       v_m_role := v_member->>'role';

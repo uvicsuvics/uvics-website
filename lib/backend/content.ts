@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { Constants, type Database } from "@/types/database";
-import { contentStatusSchema, httpUrlSchema } from "./cms";
+import { httpUrlSchema } from "./cms";
 import { AppError, databaseError } from "./errors";
 import { calendarDateSchema, paginationMeta, paginationSchema, slugSchema } from "./validation";
 
@@ -29,7 +29,6 @@ export const competitionSchema = z
     team_size: z.string().trim().max(100).nullable().optional(),
     eligibility: z.string().trim().max(2000).nullable().optional(),
     status: competitionStatusSchema.default("UPCOMING"),
-    publication_status: contentStatusSchema.default("DRAFT"),
     featured: z.boolean().default(false),
   })
   .refine((v) => !v.registration_deadline || !v.competition_date || v.registration_deadline <= v.competition_date, {
@@ -47,7 +46,6 @@ export const achievementSchema = z.object({
   achievement_date: calendarDateSchema,
   description: z.string().trim().max(20000).default(""),
   cover_image: mediaSchema,
-  publication_status: contentStatusSchema.default("DRAFT"),
 });
 
 // U18: sertifikat adalah media privat, disimpan terpisah dari achievement publik.
@@ -68,7 +66,6 @@ export const projectSchema = z
     start_date: calendarDateSchema.nullable().optional(),
     end_date: calendarDateSchema.nullable().optional(),
     status: projectStatusSchema.default("PLANNED"),
-    publication_status: contentStatusSchema.default("DRAFT"),
     featured: z.boolean().default(false),
   })
   .refine((v) => !v.start_date || !v.end_date || v.start_date <= v.end_date, {

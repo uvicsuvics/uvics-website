@@ -78,10 +78,18 @@ const empty = { data: [], error: null, count: 0 };
 describe("content input validation", () => {
   const competition = { title: "Lomba", slug: "lomba", organizer: "Org" };
 
-  it("defaults to DRAFT and lifecycle defaults", () => {
-    const parsed = competitionSchema.parse(competition);
-    expect([parsed.publication_status, parsed.status]).toEqual(["DRAFT", "UPCOMING"]);
+  it("applies lifecycle defaults", () => {
+    expect(competitionSchema.parse(competition).status).toBe("UPCOMING");
     expect(projectSchema.parse({ title: "P", slug: "p", summary: "S" }).status).toBe("PLANNED");
+  });
+
+  it("leaves publication_status out of the input: status changes only via publish_* RPCs", () => {
+    const achievement = { title: "A", slug: "a", competition_name: "C", ranking: "1", achievement_date: "2026-01-01" };
+    const project = { title: "P", slug: "p", summary: "S" };
+    const publication_status = "PUBLISHED";
+    expect(competitionSchema.parse({ ...competition, publication_status })).not.toHaveProperty("publication_status");
+    expect(achievementSchema.parse({ ...achievement, publication_status })).not.toHaveProperty("publication_status");
+    expect(projectSchema.parse({ ...project, publication_status })).not.toHaveProperty("publication_status");
   });
 
   it("enforces date order, real calendar dates and http(s) links", () => {
