@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 
 interface AdminLogoutButtonProps {
   size?: "sm" | "md" | "lg" | "xl";
-  variant?: "outline" | "dropdown-item";
+  /** `sidebar-item` hanya merender ikon dan label; tampilan diatur lewat `className`. */
+  variant?: "outline" | "dropdown-item" | "sidebar-item";
   className?: string;
 }
 
@@ -28,6 +29,22 @@ export function AdminLogoutButton({
     });
   };
 
+  if (variant === "sidebar-item") {
+    return (
+      <div>
+        <button type="button" disabled={pending} onClick={handleLogout} className={className}>
+          <LogOut className="size-4" strokeWidth={1.5} aria-hidden="true" />
+          <span>{pending ? "Keluar…" : "Keluar"}</span>
+        </button>
+        {error && (
+          <p role="alert" className="mt-1 px-2.5 text-[11px] text-admin-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   if (variant === "dropdown-item") {
     return (
       <div>
@@ -36,7 +53,7 @@ export function AdminLogoutButton({
           disabled={pending}
           onClick={handleLogout}
           className={cn(
-            "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-error transition-colors hover:bg-red-50/80 focus-visible:outline-2 focus-visible:outline-error text-left disabled:opacity-50",
+            "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-admin-danger transition-colors hover:bg-red-50/80 dark:hover:bg-admin-danger/10 focus-visible:outline-2 focus-visible:outline-admin-danger text-left disabled:opacity-50",
             className
           )}
         >
@@ -44,7 +61,7 @@ export function AdminLogoutButton({
           <span>{pending ? "Keluar…" : "Keluar dari sesi ini"}</span>
         </button>
         {error && (
-          <p role="alert" className="mt-1 px-2.5 text-[11px] text-error">
+          <p role="alert" className="mt-1 px-2.5 text-[11px] text-admin-danger">
             {error}
           </p>
         )}
@@ -59,7 +76,7 @@ export function AdminLogoutButton({
         size={size}
         disabled={pending}
         className={cn(
-          "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary",
+          "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-admin-focus",
           className
         )}
         onClick={handleLogout}
@@ -67,7 +84,7 @@ export function AdminLogoutButton({
         {pending ? "Keluar…" : "Keluar dari sesi ini"}
       </Button>
       {error && (
-        <p role="alert" className="mt-2 text-xs text-error">
+        <p role="alert" className="mt-2 text-xs text-admin-danger">
           {error}
         </p>
       )}
