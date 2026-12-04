@@ -201,6 +201,14 @@ begin
      or has_table_privilege('service_role', 'public.admin_project_members', 'SELECT') then
     raise exception 'anon/service_role must not have SELECT on admin_*_members views';
   end if;
+  -- Helper pelepasan media privat tidak boleh punya EXECUTE untuk role client/service
+  if exists (
+    select from unnest(array['anon','authenticated','service_role']) r
+    where has_function_privilege(r, 'private.release_content_media(text,text,uuid)', 'EXECUTE')
+       or has_function_privilege(r, 'private.release_content_media_for_record(text[],uuid)', 'EXECUTE')
+  ) then
+    raise exception 'private media release helpers must not be executable by client/service roles';
+  end if;
 end$$;
 
 -- anon: hanya PUBLISHED; anggota hanya dari induk PUBLISHED; RPC mutasi dan DML view ditolak
@@ -696,6 +704,17 @@ begin
     raise exception 'ACHIEVEMENT_PUBLISHED audit log mismatch: %', to_jsonb(audit_rec);
   end if;
 
+  -- Media intent 902 yang masih terikat ke achievement aktif harus ditolak bila dipakai project
+  begin
+    perform public.create_project(jsonb_build_object(
+      'title', 'Reused Media Project',
+      'slug', 'reused-media-project',
+      'summary', 'Ringkasan',
+      'cover_image', '00000000-0000-4000-8000-000000000902'
+    ));
+    raise exception 'upload intent already bound to another record accepted';
+  exception when sqlstate '22023' then null; end;
+
   -- Delete achievement (cascade ke sertifikat dan anggota)
   perform public.delete_achievement(a_id);
   if exists (select from public.achievements where id = a_id)
@@ -711,16 +730,6 @@ begin
   end if;
 
   -- 4. Projects: Create -> Update -> Publish -> Delete
-  -- Media intent 902 yang sudah diikat ke achievement harus ditolak bila dipakai project
-  begin
-    perform public.create_project(jsonb_build_object(
-      'title', 'Reused Media Project',
-      'slug', 'reused-media-project',
-      'summary', 'Ringkasan',
-      'cover_image', '00000000-0000-4000-8000-000000000902'
-    ));
-    raise exception 'upload intent already bound to another record accepted';
-  exception when sqlstate '22023' then null; end;
 
   begin
     perform public.create_project(jsonb_build_object(
@@ -861,28 +870,230 @@ begin
 end$$;
 reset role;
 
--- Verifikasi pengikatan reference_type dan reference_id pada private.upload_intents
+-- Verifikasi seluruh intent record yang sudah dihapus telah dilepas (Issue #86), namun tetap menghormati cleanup_not_before
 do $$
+declare
+  v_intent uuid;
 begin
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000901') is distinct from 'competition'
-     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000901') is null then
-    raise exception 'competition poster intent not bound to competition record';
-  end if;
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000902') is distinct from 'achievement'
-     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000902') is null then
-    raise exception 'achievement cover_image intent not bound to achievement record';
-  end if;
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000903') is distinct from 'achievement_certificate'
-     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000903') is null then
-    raise exception 'achievement certificate intent not bound to achievement record';
-  end if;
-  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000905') is distinct from 'project'
-     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000905') is null then
-    raise exception 'project cover_image intent not bound to project record';
-  end if;
+  foreach v_intent in array array[
+    '00000000-0000-4000-8000-000000000901'::uuid,
+    '00000000-0000-4000-8000-000000000902'::uuid,
+    '00000000-0000-4000-8000-000000000903'::uuid,
+    '00000000-0000-4000-8000-000000000905'::uuid
+  ] loop
+    if (select reference_type from private.upload_intents where id = v_intent) is not null
+       or (select reference_id from private.upload_intents where id = v_intent) is not null then
+      raise exception 'deleted record intent % was not released', v_intent;
+    end if;
+    -- Aturan replay horizon 65 menit tetap berlaku meskipun ikatan sudah dilepas
+    begin
+      perform private.claim_media_cleanup(v_intent);
+      raise exception 'early cleanup allowed before cleanup_not_before for %', v_intent;
+    exception when check_violation then null; end;
+  end loop;
 end$$;
 
--- 6. Atomisitas: Kegagalan audit membatalkan mutasi konten
+-- 7. Issue #86: Pelepasan intent media yatim pada update_* dan delete_* (termasuk proteksi PUBLISHING & record lain)
+insert into private.upload_intents (
+  id, owner_id, category, kind, public_id, preset, max_bytes,
+  issued_at, expires_at, cleanup_not_before, status, cleanup_status,
+  asset_id, version, format, bytes, width, height
+) values
+  ('00000000-0000-4000-8000-000000000911', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000911', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-911', 1, 'png', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000912', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000912', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-912', 1, 'png', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000913', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000913', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-913', 1, 'jpg', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000914', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000000914', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-914', 1, 'pdf', 5000, 0, 0),
+  ('00000000-0000-4000-8000-000000000915', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000915', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-915', 1, 'jpg', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000916', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000000916', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-916', 1, 'pdf', 5000, 0, 0),
+  ('00000000-0000-4000-8000-000000000917', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000000917', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-917', 1, 'pdf', 5000, 0, 0),
+  ('00000000-0000-4000-8000-000000000918', '00000000-0000-4000-8000-000000000001', 'gallery', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000918', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-918', 1, 'webp', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000919', '00000000-0000-4000-8000-000000000001', 'gallery', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000919', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-919', 1, 'webp', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000920', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000920', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-920', 1, 'png', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000921', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000921', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-921', 1, 'png', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000922', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000922', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-922', 1, 'jpg', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000000923', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000000923', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-923', 1, 'pdf', 5000, 0, 0),
+  ('00000000-0000-4000-8000-000000000924', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000924', 'uvics_image_5mb_v1', 5242880, statement_timestamp() - interval '2 hours', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '55 minutes', 'COMPLETED', 'HELD', 'asset-rel-924', 1, 'png', 1000, 100, 100);
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  comp_id uuid;
+  comp_other_id uuid;
+  comp_pub_id uuid;
+  comp_reuse_id uuid;
+  ach_id uuid;
+  ach_pub_id uuid;
+  proj_id uuid;
+  proj_reuse_id uuid;
+  audit_rec public.audit_logs;
+begin
+  -- 7a. Competition: ganti poster -> kosongkan poster -> hapus
+  comp_id := (public.create_competition(jsonb_build_object(
+    'title', 'Release Comp', 'slug', 'release-comp', 'organizer', 'UVICS',
+    'poster', '00000000-0000-4000-8000-000000000911'
+  ))->>'id')::uuid;
+  perform public.update_competition(comp_id, jsonb_build_object('poster', '00000000-0000-4000-8000-000000000912'));
+  perform public.update_competition(comp_id, jsonb_build_object('poster', null));
+  perform public.delete_competition(comp_id);
+
+  -- 7b. Achievement: ganti cover_image & certificate_file -> kosongkan certificate_file -> pasang lagi -> hapus
+  ach_id := (public.create_achievement(jsonb_build_object(
+    'title', 'Release Ach', 'slug', 'release-ach', 'competition_name', 'Comp', 'ranking', '1', 'achievement_date', '2026-04-01',
+    'cover_image', '00000000-0000-4000-8000-000000000913',
+    'certificate_file', '00000000-0000-4000-8000-000000000914'
+  ))->>'id')::uuid;
+  perform public.update_achievement(ach_id, jsonb_build_object(
+    'cover_image', '00000000-0000-4000-8000-000000000915',
+    'certificate_file', '00000000-0000-4000-8000-000000000916'
+  ));
+  select * into strict audit_rec from public.audit_logs
+  where action = 'ACHIEVEMENT_UPDATED' and entity_id = ach_id;
+  if audit_rec.new_values->'changed_fields' is distinct from '["certificate_file","cover_image"]'::jsonb then
+    raise exception 'achievement media replace changed_fields mismatch: %', to_jsonb(audit_rec);
+  end if;
+  perform public.update_achievement(ach_id, jsonb_build_object('certificate_file', null));
+  perform public.update_achievement(ach_id, jsonb_build_object('certificate_file', '00000000-0000-4000-8000-000000000917'));
+  perform public.delete_achievement(ach_id);
+
+  -- Referensi legacy non-UUID pada fixture lama tidak boleh meledak saat dikosongkan
+  perform public.update_achievement('00000000-0000-4000-8000-000000000721'::uuid, jsonb_build_object('certificate_file', null));
+
+  -- 7c. Project: siapkan project dengan cover_image 918 untuk uji pelepasan intent berstatus PUBLIC
+  proj_id := (public.create_project(jsonb_build_object(
+    'title', 'Release Proj', 'slug', 'release-proj', 'summary', 'Ringkasan',
+    'cover_image', '00000000-0000-4000-8000-000000000918'
+  ))->>'id')::uuid;
+  perform set_config('uvics.test_proj_id', proj_id::text, true);
+
+  -- 7d. Intent dilepas (masih HELD) bisa dipakai ulang oleh record lain
+  proj_reuse_id := (public.create_project(jsonb_build_object(
+    'title', 'Reuse Source Proj', 'slug', 'reuse-source-proj', 'summary', 'Ringkasan',
+    'cover_image', '00000000-0000-4000-8000-000000000924'
+  ))->>'id')::uuid;
+  perform public.update_project(proj_reuse_id, jsonb_build_object('cover_image', null));
+  comp_reuse_id := (public.create_competition(jsonb_build_object(
+    'title', 'Reuse Target Comp', 'slug', 'reuse-target-comp', 'organizer', 'UVICS',
+    'poster', '00000000-0000-4000-8000-000000000924'
+  ))->>'id')::uuid;
+  if comp_reuse_id is null then
+    raise exception 'released HELD intent could not be bound to another record';
+  end if;
+
+  -- 7e. Siapkan record untuk uji proteksi record lain (920) dan status PUBLISHING (921, 922)
+  comp_other_id := (public.create_competition(jsonb_build_object(
+    'title', 'Other Active Comp', 'slug', 'other-active-comp', 'organizer', 'UVICS',
+    'poster', '00000000-0000-4000-8000-000000000920'
+  ))->>'id')::uuid;
+  -- Update judul sambil mengirim ulang poster yang sama tidak boleh melepas 920
+  perform public.update_competition(comp_other_id, jsonb_build_object(
+    'title', 'Other Active Comp Updated',
+    'poster', '00000000-0000-4000-8000-000000000920'
+  ));
+  comp_pub_id := (public.create_competition(jsonb_build_object(
+    'title', 'Publishing Comp', 'slug', 'publishing-comp', 'organizer', 'UVICS',
+    'poster', '00000000-0000-4000-8000-000000000921'
+  ))->>'id')::uuid;
+  ach_pub_id := (public.create_achievement(jsonb_build_object(
+    'title', 'Publishing Ach', 'slug', 'publishing-ach', 'competition_name', 'Comp', 'ranking', '1', 'achievement_date', '2026-04-02',
+    'cover_image', '00000000-0000-4000-8000-000000000922',
+    'certificate_file', '00000000-0000-4000-8000-000000000923'
+  ))->>'id')::uuid;
+  perform set_config('uvics.test_comp_other_id', comp_other_id::text, true);
+  perform set_config('uvics.test_comp_pub_id', comp_pub_id::text, true);
+  perform set_config('uvics.test_ach_pub_id', ach_pub_id::text, true);
+end$$;
+reset role;
+
+-- Tandai 918 sebagai PUBLIC (selesai dipublikasikan) serta 921 dan 922 sedang PUBLISHING
+do $$
+declare
+  u uuid := '00000000-0000-4000-8000-000000000001';
+  s uuid := '00000000-0000-4000-8000-000000000011';
+begin
+  perform public.begin_media_publication(u, s, '00000000-0000-4000-8000-000000000918'::uuid, 'project', current_setting('uvics.test_proj_id')::uuid);
+  perform public.finish_media_publication(u, s, '00000000-0000-4000-8000-000000000918'::uuid, 'pub-asset-918', 1);
+  perform public.begin_media_publication(u, s, '00000000-0000-4000-8000-000000000921'::uuid, 'competition', current_setting('uvics.test_comp_pub_id')::uuid);
+  perform public.begin_media_publication(u, s, '00000000-0000-4000-8000-000000000922'::uuid, 'achievement', current_setting('uvics.test_ach_pub_id')::uuid);
+end$$;
+
+-- Ganti cover_image PUBLIC (918 -> 919) & hapus project, lalu kosongkan & hapus record yang memiliki intent PUBLISHING (921, 922)
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+begin
+  perform public.update_project(current_setting('uvics.test_proj_id')::uuid, jsonb_build_object('cover_image', '00000000-0000-4000-8000-000000000919'));
+  perform public.delete_project(current_setting('uvics.test_proj_id')::uuid);
+  perform public.update_competition(current_setting('uvics.test_comp_pub_id')::uuid, jsonb_build_object('poster', null));
+  perform public.delete_competition(current_setting('uvics.test_comp_pub_id')::uuid);
+  perform public.delete_achievement(current_setting('uvics.test_ach_pub_id')::uuid);
+end$$;
+reset role;
+
+-- Verifikasi claim_media_cleanup pada semua intent yang dilepas, serta proteksi intent PUBLISHING & milik record lain
+do $$
+declare
+  v_intent uuid;
+  v_claimed jsonb;
+  v_comp_other_id uuid := current_setting('uvics.test_comp_other_id')::uuid;
+  v_comp_pub_id uuid := current_setting('uvics.test_comp_pub_id')::uuid;
+  v_ach_pub_id uuid := current_setting('uvics.test_ach_pub_id')::uuid;
+begin
+  -- Semua intent 911..919 dan 923 (sertifikat non-PUBLISHING di ach_pub) harus dilepas & bisa diklaim cleanup
+  foreach v_intent in array array[
+    '00000000-0000-4000-8000-000000000911'::uuid,
+    '00000000-0000-4000-8000-000000000912'::uuid,
+    '00000000-0000-4000-8000-000000000913'::uuid,
+    '00000000-0000-4000-8000-000000000914'::uuid,
+    '00000000-0000-4000-8000-000000000915'::uuid,
+    '00000000-0000-4000-8000-000000000916'::uuid,
+    '00000000-0000-4000-8000-000000000917'::uuid,
+    '00000000-0000-4000-8000-000000000918'::uuid,
+    '00000000-0000-4000-8000-000000000919'::uuid,
+    '00000000-0000-4000-8000-000000000923'::uuid
+  ] loop
+    if (select reference_type from private.upload_intents where id = v_intent) is not null
+       or (select reference_id from private.upload_intents where id = v_intent) is not null then
+      raise exception 'orphaned intent % was not released', v_intent;
+    end if;
+    v_claimed := private.claim_media_cleanup(v_intent);
+    if v_claimed->>'cleanup_status' is distinct from 'READY' then
+      raise exception 'released intent % was not claimable by cleanup: %', v_intent, v_claimed;
+    end if;
+  end loop;
+
+  -- Intent milik record aktif lain (920) tidak tersentuh dan tetap ditolak cleanup
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000920') is distinct from 'competition'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000920') is distinct from v_comp_other_id then
+    raise exception 'intent bound to another active record was modified';
+  end if;
+  begin
+    perform private.claim_media_cleanup('00000000-0000-4000-8000-000000000920'::uuid);
+    raise exception 'cleanup claimed intent still bound to active record';
+  exception when check_violation then null; end;
+
+  -- Intent PUBLISHING (921, 922) tidak dilepas di tengah publikasi dan tetap ditolak cleanup
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000921') is distinct from 'competition'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000921') is distinct from v_comp_pub_id
+     or (select publication_status from private.upload_intents where id = '00000000-0000-4000-8000-000000000921') is distinct from 'PUBLISHING' then
+    raise exception 'PUBLISHING competition intent was released or altered';
+  end if;
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000922') is distinct from 'achievement'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000922') is distinct from v_ach_pub_id
+     or (select publication_status from private.upload_intents where id = '00000000-0000-4000-8000-000000000922') is distinct from 'PUBLISHING' then
+    raise exception 'PUBLISHING achievement intent was released or altered';
+  end if;
+  begin
+    perform private.claim_media_cleanup('00000000-0000-4000-8000-000000000921'::uuid);
+    raise exception 'cleanup claimed PUBLISHING competition intent';
+  exception when check_violation then null; end;
+  begin
+    perform private.claim_media_cleanup('00000000-0000-4000-8000-000000000922'::uuid);
+    raise exception 'cleanup claimed PUBLISHING achievement intent';
+  exception when check_violation then null; end;
+end$$;
+
+-- 8. Atomisitas: Kegagalan audit membatalkan mutasi konten dan pelepasan intent media
 create function public.fail_content_audit_fixture() returns trigger language plpgsql as $$
 begin
   raise exception 'content audit fixture failure';
@@ -892,6 +1103,8 @@ create trigger fail_content_audit_fixture before insert on public.audit_logs for
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
 set local role authenticated;
 do $$
+declare
+  v_comp_other_id uuid := current_setting('uvics.test_comp_other_id')::uuid;
 begin
   begin
     perform public.create_competition(jsonb_build_object(
@@ -903,15 +1116,36 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'content audit fixture failure' then raise; end if;
   end;
+
+  begin
+    perform public.update_competition(v_comp_other_id, jsonb_build_object('poster', null));
+    raise exception 'update_competition media release without audit succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'content audit fixture failure' then raise; end if;
+  end;
+
+  begin
+    perform public.delete_competition(v_comp_other_id);
+    raise exception 'delete_competition media release without audit succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'content audit fixture failure' then raise; end if;
+  end;
 end$$;
 reset role;
 drop trigger fail_content_audit_fixture on public.audit_logs;
 drop function public.fail_content_audit_fixture();
 
 do $$
+declare
+  v_comp_other_id uuid := current_setting('uvics.test_comp_other_id')::uuid;
 begin
   if exists (select from public.competitions where slug = 'rollback-comp') then
     raise exception 'competition mutation was not rolled back upon audit failure';
+  end if;
+  if (select poster from public.competitions where id = v_comp_other_id) is distinct from '00000000-0000-4000-8000-000000000920'
+     or (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000920') is distinct from 'competition'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000920') is distinct from v_comp_other_id then
+    raise exception 'media release was not rolled back atomically upon audit failure';
   end if;
 end$$;
 
