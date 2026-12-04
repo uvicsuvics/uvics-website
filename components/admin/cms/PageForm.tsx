@@ -120,7 +120,10 @@ export function PageForm({ page, statusSlot }: PageFormProps) {
         statusSlot={statusSlot}
         statusLocked={isDirty}
       >
-        <CmsSection title="Konten">
+        <CmsSection
+          title="Konten"
+          description="Judul, alamat, dan isi yang tampil di website."
+        >
           <FormField
             id="page-title"
             label="Judul"
@@ -162,7 +165,10 @@ export function PageForm({ page, statusSlot }: PageFormProps) {
             )}
           </FormField>
         </CmsSection>
-        <CmsSection title="SEO (opsional)">
+        <CmsSection
+          title="SEO"
+          description="Opsional. Judul dan ringkasan untuk hasil mesin pencari."
+        >
           <FormField
             id="page-meta-title"
             label="Meta title"

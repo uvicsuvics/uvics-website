@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { BackLink } from "@/components/admin/cms/BackLink";
+import { CmsEntryMeta } from "@/components/admin/cms/CmsEntryMeta";
 import { CmsNotice } from "@/components/admin/cms/CmsNotice";
 import { CmsStatusPanel } from "@/components/admin/cms/CmsStatusPanel";
 import { PageForm } from "@/components/admin/cms/PageForm";
@@ -37,8 +38,16 @@ export default async function EditPagePage({
     <div className="space-y-6">
       <BackLink href="/admin/pages">Daftar halaman</BackLink>
       <AdminPageHeader
-        title="Edit halaman"
-        description={result.ok ? result.data.title : undefined}
+        title={result.ok ? result.data.title : "Edit halaman"}
+        description={
+          result.ok ? (
+            <CmsEntryMeta
+              status={result.data.status}
+              slug={result.data.slug}
+              updatedAt={result.data.updated_at}
+            />
+          ) : undefined
+        }
       />
       <CmsNotice message={notice} />
       {result.ok ? (

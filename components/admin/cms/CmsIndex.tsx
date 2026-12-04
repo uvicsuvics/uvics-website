@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { FileText, Pencil, Search, SearchX } from "lucide-react";
+import { FileText, Search, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import {
   CMS_LIST_LIMIT,
+  cmsPublicHref,
   countByStatus,
   filterCmsItems,
   type CmsNoun,
@@ -13,7 +14,8 @@ import { formatDate, toWitaDate } from "@/lib/format/date";
 import { CONTENT_STATUS_LABELS } from "@/lib/format/labels";
 import { cn, listHref } from "@/lib/utils";
 import { CONTENT_STATUSES, type ContentStatus } from "@/types/cms";
-import { CmsStatusAction, type StatusMutation } from "./CmsStatusAction";
+import { CmsRowActions } from "./CmsRowActions";
+import { bindStatusAction, type StatusMutation } from "./CmsStatusAction";
 import { ContentStatusBadge } from "./ContentStatusBadge";
 
 export interface CmsRow {
@@ -41,7 +43,7 @@ const capitalize = (text: string) =>
 
 /**
  * Daftar modul CMS dalam kartu bergaya DashboardWidget: tab status, pencarian
- * (Enter untuk mencari), baris entri dengan aksi, dan state kosong.
+ * (Enter untuk mencari), baris entri yang bisa diklik untuk Edit dengan menu aksi, dan state kosong.
  */
 export function CmsIndex({
   noun,
@@ -73,14 +75,15 @@ export function CmsIndex({
   const showOrder = rows.some((row) => row.order !== undefined);
   const returnTo = listHref(basePath, { status, search });
   const columns = showOrder
-    ? "md:grid-cols-[4.5rem_minmax(0,1fr)_8rem_8rem_15rem]"
-    : "md:grid-cols-[minmax(0,1fr)_8rem_8rem_15rem]";
+    ? "md:grid-cols-[4.5rem_minmax(0,1fr)_8rem_8rem_2.25rem]"
+    : "md:grid-cols-[minmax(0,1fr)_8rem_8rem_2.25rem]";
   const titleId = `${noun}-list-title`;
 
   return (
     <section
       aria-labelledby={titleId}
-      className="overflow-hidden rounded-xl border border-admin-line/80 bg-admin-panel shadow-xs"
+      // Tanpa overflow-hidden agar menu aksi di baris terakhir tidak terpotong kartu.
+      className="rounded-xl border border-admin-line/80 bg-admin-panel shadow-xs"
     >
       <div className="flex flex-col gap-3 px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div>
@@ -159,14 +162,14 @@ export function CmsIndex({
             <span>Judul</span>
             <span>Status</span>
             <span>Diperbarui</span>
-            <span className="text-right">Aksi</span>
+            <span className="sr-only">Aksi</span>
           </div>
           <ul className="divide-y divide-admin-line-soft">
             {visible.map((row) => (
               <li
                 key={row.id}
                 className={cn(
-                  "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-4 py-3.5 hover:bg-admin-sunken md:items-center md:gap-x-4 md:px-5 md:py-3 dark:hover:bg-admin-raised/40",
+                  "relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 hover:bg-admin-sunken md:gap-x-4 md:px-5 dark:hover:bg-admin-raised/40",
                   columns,
                 )}
               >
@@ -180,41 +183,32 @@ export function CmsIndex({
                   </span>
                 ) : null}
                 <div className="min-w-0">
+                  {/* after:inset-0 membuat seluruh baris bisa diklik untuk Edit; menu aksi berada di atasnya. */}
                   <Link
                     href={`${basePath}/${row.id}`}
-                    className="font-semibold text-admin-ink hover:text-admin-brand-ink focus-visible:outline-2 focus-visible:outline-admin-focus md:text-sm"
+                    className="font-semibold text-admin-ink after:absolute after:inset-0 hover:text-admin-brand-ink focus-visible:outline-2 focus-visible:outline-admin-focus md:text-sm"
                   >
                     {row.title}
                   </Link>
                   <p className="truncate font-mono text-xs text-admin-ink-subtle">/{row.slug}</p>
                 </div>
-                <div>
-                  <ContentStatusBadge status={row.status} />
-                </div>
-                <p className="col-span-2 text-xs text-admin-ink-muted md:col-span-1 md:text-sm">
-                  <span className="md:sr-only">Diperbarui </span>
-                  {formatDate(toWitaDate(row.updated_at))}
-                </p>
-                <div className="col-span-2 mt-1.5 flex flex-wrap items-center gap-2 max-md:[&>a]:min-h-10 max-md:[&>a]:flex-1 max-md:[&>button]:min-h-10 max-md:[&>button]:flex-1 md:col-span-1 md:mt-0 md:justify-end">
-                  <Button
-                    href={`${basePath}/${row.id}`}
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Edit ${row.title}`}
-                    className="gap-1.5 max-md:border max-md:border-admin-line-strong"
-                  >
-                    <Pencil aria-hidden="true" className="size-3.5" />
-                    Edit
-                  </Button>
-                  <CmsStatusAction
-                    id={row.id}
-                    title={row.title}
-                    status={row.status}
-                    noun={noun}
-                    publish={publish}
-                    archive={archive}
-                    returnTo={returnTo}
-                  />
+                <CmsRowActions
+                  title={row.title}
+                  status={row.status}
+                  noun={noun}
+                  editHref={`${basePath}/${row.id}`}
+                  publicHref={cmsPublicHref(noun, row.slug, row.status)}
+                  {...bindStatusAction({ ...row, noun, publish, archive, returnTo })}
+                />
+                {/* Mobile: badge dan tanggal satu baris di bawah judul; desktop: kolom sendiri. */}
+                <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:contents">
+                  <div>
+                    <ContentStatusBadge status={row.status} />
+                  </div>
+                  <p className="text-xs text-admin-ink-muted md:text-sm">
+                    <span className="md:sr-only">Diperbarui </span>
+                    {formatDate(toWitaDate(row.updated_at))}
+                  </p>
                 </div>
               </li>
             ))}

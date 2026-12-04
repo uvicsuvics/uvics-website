@@ -177,6 +177,19 @@ export function statusAction(
   };
 }
 
+// Route publik per modul. Halaman CMS belum punya route publik per slug, jadi tidak ada tautan.
+const PUBLIC_BASE: Partial<Record<CmsNoun, string>> = { program: "/programs" };
+
+/** Alamat entri di website; hanya untuk entri Terbit pada modul yang punya route publik. */
+export function cmsPublicHref(
+  noun: CmsNoun,
+  slug: string,
+  status: ContentStatus,
+): string | undefined {
+  const base = PUBLIC_BASE[noun];
+  return base && status === "PUBLISHED" ? `${base}/${slug}` : undefined;
+}
+
 const NOTICES = {
   created: (noun: CmsNoun) =>
     `${capitalize(noun)} berhasil dibuat sebagai Draf.`,
