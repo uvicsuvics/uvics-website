@@ -26,6 +26,10 @@ export interface CmsRow {
   updated_at: string;
   /** Urutan tampil (program); tanpa nilai, kolom urutan tidak dirender. */
   order?: number;
+  /** Kategori (berita); `undefined` berarti modul tanpa kolom kategori, `null` berarti belum diisi. */
+  category?: string | null;
+  /** Penulis (berita), tampil di samping slug. */
+  author?: string | null;
 }
 
 interface CmsIndexProps {
@@ -73,10 +77,13 @@ export function CmsIndex({
   const counts = countByStatus(searched);
   const visible = filterCmsItems(searched, { status });
   const showOrder = rows.some((row) => row.order !== undefined);
+  const showCategory = rows.some((row) => row.category !== undefined);
   const returnTo = listHref(basePath, { status, search });
   const columns = showOrder
     ? "md:grid-cols-[4.5rem_minmax(0,1fr)_8rem_8rem_2.25rem]"
-    : "md:grid-cols-[minmax(0,1fr)_8rem_8rem_2.25rem]";
+    : showCategory
+      ? "md:grid-cols-[minmax(0,1fr)_9rem_8rem_8rem_2.25rem]"
+      : "md:grid-cols-[minmax(0,1fr)_8rem_8rem_2.25rem]";
   const titleId = `${noun}-list-title`;
 
   return (
@@ -160,6 +167,7 @@ export function CmsIndex({
           >
             {showOrder ? <span>Urutan</span> : null}
             <span>Judul</span>
+            {showCategory ? <span>Kategori</span> : null}
             <span>Status</span>
             <span>Diperbarui</span>
             <span className="sr-only">Aksi</span>
@@ -190,7 +198,10 @@ export function CmsIndex({
                   >
                     {row.title}
                   </Link>
-                  <p className="truncate font-mono text-xs text-admin-ink-subtle">/{row.slug}</p>
+                  <p className="truncate text-xs text-admin-ink-subtle">
+                    <span className="font-mono">/{row.slug}</span>
+                    {row.author ? ` · ${row.author}` : null}
+                  </p>
                 </div>
                 <CmsRowActions
                   title={row.title}
@@ -202,6 +213,12 @@ export function CmsIndex({
                 />
                 {/* Mobile: badge dan tanggal satu baris di bawah judul; desktop: kolom sendiri. */}
                 <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:contents">
+                  {row.category !== undefined ? (
+                    <p className="truncate text-xs font-medium text-admin-ink-soft md:text-sm">
+                      <span className="sr-only">Kategori </span>
+                      {row.category ?? <span className="text-admin-ink-subtle">Tanpa kategori</span>}
+                    </p>
+                  ) : null}
                   <div>
                     <ContentStatusBadge status={row.status} />
                   </div>
