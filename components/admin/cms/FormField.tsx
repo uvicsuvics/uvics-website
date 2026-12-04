@@ -37,16 +37,16 @@ export function FormField({
   return (
     <div className={className}>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-semibold text-gray-800">
+        <label htmlFor={id} className="text-sm font-semibold text-admin-ink">
           {label}
           {required ? (
-            <span aria-hidden="true" className="text-error">
+            <span aria-hidden="true" className="text-admin-danger">
               {" "}
               *
             </span>
           ) : null}
         </label>
-        {aside ? <span className="text-xs text-gray-600">{aside}</span> : null}
+        {aside ? <span className="text-xs text-admin-ink-muted">{aside}</span> : null}
       </div>
       {children({
         id,
@@ -56,12 +56,12 @@ export function FormField({
         "aria-describedby": described || undefined,
       })}
       {error ? (
-        <p id={`${id}-error`} className="mt-1.5 text-xs font-medium text-error">
+        <p id={`${id}-error`} className="mt-1.5 text-xs font-medium text-admin-danger">
           {error}
         </p>
       ) : null}
       {hint ? (
-        <p id={`${id}-hint`} className="mt-1.5 text-xs text-gray-600">
+        <p id={`${id}-hint`} className="mt-1.5 text-xs text-admin-ink-muted">
           {hint}
         </p>
       ) : null}

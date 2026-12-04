@@ -48,12 +48,12 @@ export function ConfirmDialog({
         event.preventDefault();
         if (!pending) onCancel();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl bg-white p-6 text-left shadow-xl backdrop:bg-gray-900/45"
+      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl bg-admin-panel p-6 text-left shadow-xl backdrop:bg-admin-scrim/45 dark:backdrop:bg-admin-scrim/70"
     >
-      <h2 id={`${id}-title`} className="text-lg font-bold text-gray-900">
+      <h2 id={`${id}-title`} className="text-lg font-bold text-admin-ink">
         {title}
       </h2>
-      <p id={`${id}-description`} className="mt-2 text-sm text-gray-600">
+      <p id={`${id}-description`} className="mt-2 text-sm text-admin-ink-muted">
         {description}
       </p>
       <div className="mt-6 flex justify-end gap-2">

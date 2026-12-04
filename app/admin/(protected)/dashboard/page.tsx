@@ -92,8 +92,8 @@ export default async function DashboardPage() {
         description={
           <span>
             Selamat datang kembali,{" "}
-            <span className="font-semibold text-gray-800">{admin.name}</span>.
-            <span className="block sm:inline sm:ml-1 text-gray-500">
+            <span className="font-semibold text-admin-ink">{admin.name}</span>.
+            <span className="block sm:inline sm:ml-1 text-admin-ink-muted">
               Berikut ringkasan terbaru aktivitas dan informasi UVICS.
             </span>
           </span>

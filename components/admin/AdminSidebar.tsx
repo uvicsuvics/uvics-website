@@ -19,9 +19,9 @@ const SIDEBAR_ID = "admin-sidebar";
 const COLLAPSED_STORAGE_KEY = "uvics:admin-sidebar-collapsed";
 
 const NAV_ITEM_CLASS =
-  "group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 [&_svg]:shrink-0 [&_svg]:text-gray-400 hover:[&_svg]:text-gray-600";
+  "group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-admin-ink-muted transition-colors hover:bg-admin-ink/5 hover:text-admin-ink focus-visible:outline-2 focus-visible:outline-admin-focus disabled:opacity-50 [&_svg]:shrink-0 [&_svg]:text-admin-ink-subtle hover:[&_svg]:text-admin-ink-muted";
 const NAV_ITEM_ACTIVE_CLASS =
-  "bg-primary/8 font-semibold text-gray-900 hover:bg-primary/8 [&_svg]:text-primary hover:[&_svg]:text-primary";
+  "bg-primary/8 font-semibold text-admin-ink hover:bg-primary/8 dark:bg-admin-brand-soft dark:hover:bg-admin-brand-soft [&_svg]:text-admin-brand-ink hover:[&_svg]:text-admin-brand-ink";
 
 // Status buka/tutup sidebar desktop disimpan per viewer; nilai di memori tetap dipakai bila localStorage diblokir.
 // shortcut: server selalu merender sidebar terbuka, jadi sidebar yang ditutup sempat tampil sesaat saat hydrate; pindah ke cookie bila mengganggu.
@@ -111,7 +111,7 @@ function AdminNavGroupRow({ group, onNavigate }: { group: AdminNavGroup; onNavig
       <ul
         id={listId}
         hidden={!isExpanded}
-        className="mt-0.5 ml-[17px] flex flex-col gap-0.5 border-l border-gray-900/8 pl-2"
+        className="mt-0.5 ml-[17px] flex flex-col gap-0.5 border-l border-admin-ink/8 pl-2"
       >
         {group.items.map((link) => (
           <li key={link.href}>
@@ -132,11 +132,11 @@ export function AdminBrand({ className }: { className?: string }) {
         alt="UVICS Logo"
         width={32}
         height={32}
-        className="size-8 rounded-md object-contain"
+        className="size-8 rounded-md object-contain dark:bg-surface dark:p-0.5"
       />
       <div className="flex min-w-0 flex-col leading-tight">
-        <span className="text-[13px] font-semibold text-gray-900">UVICS</span>
-        <span className="text-[11px] text-gray-500">Admin Panel</span>
+        <span className="text-[13px] font-semibold text-admin-ink">UVICS</span>
+        <span className="text-[11px] text-admin-ink-subtle">Admin Panel</span>
       </div>
     </div>
   );
@@ -153,7 +153,7 @@ export function AdminSidebarMenu({ onNavigate }: { onNavigate?: () => void }) {
         {ADMIN_NAVIGATION.map((section, idx) => (
           <div key={section.title ?? idx}>
             {section.title && (
-              <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-[0.08em] text-gray-500 uppercase">
+              <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-[0.08em] text-admin-ink-subtle uppercase">
                 {section.title}
               </p>
             )}
@@ -172,7 +172,7 @@ export function AdminSidebarMenu({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </div>
 
-      <ul className="mt-3 flex flex-col gap-0.5 border-t border-gray-900/8 pt-3">
+      <ul className="mt-3 flex flex-col gap-0.5 border-t border-admin-ink/8 pt-3">
         {ADMIN_NAVIGATION_FOOTER.map((item) => (
           <li key={item.href}>
             <AdminNavLinkRow link={item} icon={item.icon} onNavigate={onNavigate} />
@@ -196,7 +196,7 @@ export function AdminSidebar({ className }: { className?: string }) {
       aria-label="Sidebar admin"
       hidden={isCollapsed}
       className={cn(
-        "sticky top-0 flex h-screen w-65 shrink-0 flex-col border-r border-gray-900/8 bg-gray-50 p-3 select-none",
+        "sticky top-0 flex h-screen w-65 shrink-0 flex-col border-r border-admin-ink/8 bg-admin-sunken p-3 select-none",
         className
       )}
     >
@@ -218,7 +218,7 @@ export function AdminSidebarToggle() {
       aria-label={isCollapsed ? "Buka sidebar" : "Tutup sidebar"}
       aria-expanded={!isCollapsed}
       aria-controls={SIDEBAR_ID}
-      className="hidden size-8 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-900/5 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-primary lg:inline-flex"
+      className="hidden size-8 shrink-0 items-center justify-center rounded-md text-admin-ink-subtle transition-colors hover:bg-admin-ink/5 hover:text-admin-ink focus-visible:outline-2 focus-visible:outline-admin-focus lg:inline-flex"
     >
       <Icon className="size-4.5" strokeWidth={1.5} aria-hidden="true" />
     </button>

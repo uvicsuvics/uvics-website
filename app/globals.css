@@ -36,6 +36,91 @@
   --shadow-accent:  0 8px 24px rgba(0,102,255,0.20);
 }
 
+/* === Admin theme ===
+   Semantic tokens for app/admin/(protected). Light values equal the classes they replace,
+   so the light theme stays identical. Dark values apply only inside [data-admin-theme]. */
+@theme {
+  --color-admin-canvas:      var(--color-muted);
+  --color-admin-panel:       var(--color-white);
+  --color-admin-field:       var(--color-white);
+  --color-admin-sunken:      var(--color-gray-50);
+  --color-admin-raised:      var(--color-gray-100);
+  --color-admin-line-soft:   var(--color-gray-100);
+  --color-admin-line:        var(--color-gray-200);
+  --color-admin-line-strong: var(--color-gray-300);
+  --color-admin-ink:         var(--color-gray-900);
+  --color-admin-ink-soft:    var(--color-gray-700);
+  --color-admin-ink-muted:   var(--color-gray-600);
+  --color-admin-ink-subtle:  var(--color-gray-500);
+  --color-admin-scrim:       var(--color-gray-900);
+  --color-admin-brand:       var(--color-primary);
+  --color-admin-brand-ink:   var(--color-primary);
+  --color-admin-brand-soft:  var(--color-primary-50);
+  --color-admin-focus:       var(--color-primary);
+  --color-admin-success:     var(--color-success);
+  --color-admin-warning:     var(--color-warning);
+  --color-admin-danger:      var(--color-error);
+}
+
+/* The page scrollbar and overscroll area belong to <html>, outside the wrapper. */
+html:has([data-admin-theme="dark"]) {
+  color-scheme: dark;
+  background-color: #0a0a0a;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has([data-admin-theme="system"]) {
+    color-scheme: dark;
+    background-color: #0a0a0a;
+  }
+}
+
+/* Matches only inside the admin wrapper, so public pages never turn dark. */
+@custom-variant dark {
+  &:where([data-admin-theme="dark"], [data-admin-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-admin-theme="system"], [data-admin-theme="system"] *) {
+      @slot;
+    }
+  }
+}
+
+[data-admin-theme="light"] {
+  color-scheme: light;
+}
+
+[data-admin-theme="system"] {
+  color-scheme: light dark;
+}
+
+[data-admin-theme] {
+  @variant dark {
+    color-scheme: dark;
+    --color-admin-canvas:      #0a0a0a;
+    --color-admin-panel:       #171717;
+    --color-admin-field:       #151515;
+    --color-admin-sunken:      #171717;
+    --color-admin-raised:      #262626;
+    --color-admin-line-soft:   #222222;
+    --color-admin-line:        #262626;
+    --color-admin-line-strong: #404040;
+    --color-admin-ink:         #fafafa;
+    --color-admin-ink-soft:    #d4d4d4;
+    --color-admin-ink-muted:   #a1a1a1;
+    --color-admin-ink-subtle:  #8f8f8f;
+    --color-admin-scrim:       #000000;
+    --color-admin-brand:       var(--color-primary-400);
+    --color-admin-brand-ink:   var(--color-primary-200);
+    --color-admin-brand-soft:  color-mix(in oklab, var(--color-primary) 18%, var(--color-admin-panel));
+    --color-admin-focus:       var(--color-accent);
+    --color-admin-success:     #4ade80;
+    --color-admin-warning:     #fbbf24;
+    --color-admin-danger:      #f87171;
+  }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #27272a;

@@ -42,19 +42,19 @@ export function CmsFormShell({
         </div>
         <aside
           aria-label="Publikasi"
-          className="flex flex-[1_1_18rem] flex-col gap-4 rounded-xl border border-gray-200 bg-white p-6 lg:sticky lg:top-20"
+          className="flex flex-[1_1_18rem] flex-col gap-4 rounded-xl border border-admin-line bg-admin-panel p-6 lg:sticky lg:top-20"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-gray-900">Publikasi</h2>
+            <h2 className="text-base font-bold text-admin-ink">Publikasi</h2>
             {status ? <ContentStatusBadge status={status} /> : null}
           </div>
           {status === "PUBLISHED" ? (
-            <p className="rounded-lg bg-secondary/20 p-3 text-sm text-gray-900">
+            <p className="rounded-lg bg-secondary/20 p-3 text-sm text-admin-ink">
               {`${capitalize(noun)} ini sudah terbit. Perubahan yang disimpan langsung tampil di website.`}
             </p>
           ) : null}
           {status ? null : (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-admin-ink-muted">
               {`${capitalize(noun)} baru disimpan sebagai Draf. Terbitkan setelah isinya siap.`}
             </p>
           )}
@@ -86,7 +86,7 @@ export function CmsFormShell({
               className="flex min-w-0 flex-col gap-2"
             >
               {statusLocked ? (
-                <p id="cms-status-locked" className="text-xs text-gray-600">
+                <p id="cms-status-locked" className="text-xs text-admin-ink-muted">
                   Simpan perubahan dulu sebelum mengubah status.
                 </p>
               ) : null}
@@ -108,8 +108,8 @@ export function CmsSection({
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-5 rounded-xl border border-gray-200 bg-white p-6">
-      <h2 className="text-base font-bold text-gray-900">{title}</h2>
+    <section className="flex flex-col gap-5 rounded-xl border border-admin-line bg-admin-panel p-6">
+      <h2 className="text-base font-bold text-admin-ink">{title}</h2>
       {children}
     </section>
   );
