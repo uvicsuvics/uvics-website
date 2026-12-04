@@ -19,7 +19,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import AdminLayout from "@/app/admin/(protected)/layout";
 import { setAdminTheme } from "@/app/admin/actions";
-import { AdminThemeToggle } from "@/components/admin/AdminThemeToggle";
+import { AdminThemeToggle, saveAdminTheme } from "@/components/admin/AdminThemeToggle";
 import { ADMIN_THEME_COOKIE, parseAdminTheme } from "@/lib/admin/theme";
 
 beforeEach(() => {
@@ -86,6 +86,14 @@ describe("AdminThemeToggle", () => {
     expect(html).toContain(`aria-label="${label}"`);
     expect(html).toContain(icon);
     expect(html).toMatch(/aria-live="polite"[^>]*>Tema /);
+  });
+
+  it("keeps the UI alive when saving the preference fails", async () => {
+    cookieJar.set.mockImplementation(() => {
+      throw new Error("network");
+    });
+    await expect(saveAdminTheme("dark")).resolves.toBeUndefined();
+    expect(cookieJar.set).toHaveBeenCalledOnce();
   });
 
   it("is rendered in the topbar with the theme from the cookie", async () => {

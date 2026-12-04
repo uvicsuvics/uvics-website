@@ -132,7 +132,7 @@ export function AdminBrand({ className }: { className?: string }) {
         alt="UVICS Logo"
         width={32}
         height={32}
-        className="size-8 rounded-md object-contain"
+        className="size-8 rounded-md object-contain dark:bg-surface dark:p-0.5"
       />
       <div className="flex min-w-0 flex-col leading-tight">
         <span className="text-[13px] font-semibold text-admin-ink">UVICS</span>

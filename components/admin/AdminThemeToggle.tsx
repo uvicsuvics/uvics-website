@@ -13,6 +13,15 @@ const THEME_OPTIONS: Record<AdminTheme, { label: string; icon: LucideIcon; next:
   system: { label: "Ikuti sistem", icon: Monitor, next: "light" },
 };
 
+/** Simpan preferensi tanpa melempar galat: kegagalan tidak boleh mengganti halaman admin dengan error boundary. */
+export async function saveAdminTheme(theme: AdminTheme) {
+  try {
+    await setAdminTheme(theme);
+  } catch {
+    // Preferensi tampilan saja; UI tetap memakai tema yang dipilih sampai muat ulang.
+  }
+}
+
 interface AdminThemeToggleProps {
   theme: AdminTheme;
 }
@@ -30,7 +39,7 @@ export function AdminThemeToggle({ theme: initialTheme }: AdminThemeToggleProps)
   function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
     event.currentTarget.closest("[data-admin-theme]")?.setAttribute("data-admin-theme", next);
     setTheme(next);
-    startTransition(() => setAdminTheme(next));
+    startTransition(() => saveAdminTheme(next));
   }
 
   return (

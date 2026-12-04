@@ -62,6 +62,19 @@
   --color-admin-danger:      var(--color-error);
 }
 
+/* The page scrollbar and overscroll area belong to <html>, outside the wrapper. */
+html:has([data-admin-theme="dark"]) {
+  color-scheme: dark;
+  background-color: #0a0a0a;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has([data-admin-theme="system"]) {
+    color-scheme: dark;
+    background-color: #0a0a0a;
+  }
+}
+
 /* Matches only inside the admin wrapper, so public pages never turn dark. */
 @custom-variant dark {
   &:where([data-admin-theme="dark"], [data-admin-theme="dark"] *) {
