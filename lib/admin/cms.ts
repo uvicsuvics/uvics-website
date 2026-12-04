@@ -4,7 +4,7 @@ import type { OperationResult } from "@/lib/backend/errors";
 import { CONTENT_STATUSES, type ContentStatus } from "@/types/cms";
 
 /** Kata benda modul untuk teks UI; huruf kecil, dikapitalisasi bila perlu. */
-export type CmsNoun = "halaman" | "program";
+export type CmsNoun = "halaman" | "program" | "berita";
 export type FailureError = Extract<
   OperationResult<never>,
   { ok: false }
@@ -21,6 +21,9 @@ export const CMS_FIELD_MESSAGES: Record<string, string> = {
   meta_title: "Maksimal 255 karakter.",
   meta_description: "Maksimal 500 karakter.",
   short_description: "Maksimal 500 karakter.",
+  excerpt: "Maksimal 500 karakter.",
+  category: "Maksimal 100 karakter.",
+  author: "Maksimal 255 karakter.",
   display_order: "Isi dengan bilangan bulat.",
   organization_name: "Wajib memuat huruf atau angka, maksimal 255 karakter.",
   website_title: "Wajib memuat huruf atau angka, maksimal 255 karakter.",
@@ -178,7 +181,10 @@ export function statusAction(
 }
 
 // Route publik per modul. Halaman CMS belum punya route publik per slug, jadi tidak ada tautan.
-const PUBLIC_BASE: Partial<Record<CmsNoun, string>> = { program: "/programs" };
+const PUBLIC_BASE: Partial<Record<CmsNoun, string>> = {
+  program: "/programs",
+  berita: "/news",
+};
 
 /** Alamat entri di website; hanya untuk entri Terbit pada modul yang punya route publik. */
 export function cmsPublicHref(

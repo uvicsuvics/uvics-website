@@ -2,7 +2,9 @@
  * Data contoh untuk mode mock admin (ADMIN_MOCK_DATA=1, hanya `npm run dev`).
  * Bentuk baris mengikuti `types/database.ts`; kolom yang tidak dibaca halaman admin dihilangkan.
  */
+import { UVICS_NEWS } from "@/data/mock/news";
 import { UVICS_PROGRAMS } from "@/data/mock/programs";
+import type { AdminPost } from "@/lib/admin/news";
 import type { Tables } from "@/types/database";
 
 /** UUID v4 deterministik agar URL edit stabil antar restart dev server. */
@@ -65,6 +67,69 @@ export const MOCK_PROGRAMS: Tables<"programs">[] = UVICS_PROGRAMS.slice(0, 6).ma
     updated_at: at(200 - index * 10),
   }),
 );
+
+const NEWS_AUTHORS = ["Humas UVICS", "Departemen Web Development", "Sekretaris UVICS"];
+
+/** Berita contoh: enam berita publik (data/mock/news, D22) ditambah draf dan arsip. */
+export const MOCK_POSTS: AdminPost[] = [
+  ...UVICS_NEWS.map((item, index): AdminPost => ({
+    id: id(10, index + 1),
+    title: item.title,
+    slug: item.slug,
+    excerpt: item.excerpt,
+    content: item.content,
+    thumbnail: null,
+    category: item.category,
+    author: NEWS_AUTHORS[index % NEWS_AUTHORS.length],
+    status: "PUBLISHED",
+    published_at: `${item.isoDate}T01:00:00.000Z`,
+    created_at: `${item.isoDate}T00:00:00.000Z`,
+    updated_at: at(48 + index * 160),
+  })),
+  {
+    id: id(10, 7),
+    title: "Contoh: Hasil Seleksi Anggota Baru Periode 2026/2027",
+    slug: "contoh-hasil-seleksi-anggota-baru-2026-2027",
+    excerpt: "Contoh ringkasan: daftar peserta yang lolos seleksi dan jadwal orientasi anggota baru.",
+    content:
+      "Contoh paragraf pembuka: pengumuman hasil seleksi anggota baru.\n\nContoh paragraf kedua: jadwal orientasi dan hal yang perlu disiapkan.",
+    thumbnail: null,
+    category: "Pengumuman",
+    author: "Sekretaris UVICS",
+    status: "DRAFT",
+    published_at: null,
+    created_at: at(30),
+    updated_at: at(3),
+  },
+  {
+    id: id(10, 8),
+    title: "Contoh: Liputan Workshop Git dan GitHub untuk Pemula",
+    slug: "contoh-liputan-workshop-git-github",
+    excerpt: null,
+    content: "",
+    thumbnail: null,
+    category: null,
+    author: null,
+    status: "DRAFT",
+    published_at: null,
+    created_at: at(20),
+    updated_at: at(20),
+  },
+  {
+    id: id(10, 9),
+    title: "Contoh: Pendaftaran Lomba Gemastik 2025 Ditutup",
+    slug: "contoh-pendaftaran-gemastik-2025-ditutup",
+    excerpt: "Contoh ringkasan: pengumuman lama yang tidak lagi relevan dan diarsipkan.",
+    content: "Contoh paragraf: pendaftaran tim UVICS untuk lomba ini sudah ditutup.",
+    thumbnail: null,
+    category: "Kompetisi",
+    author: "Humas UVICS",
+    status: "ARCHIVED",
+    published_at: "2025-08-01T01:00:00.000Z",
+    created_at: "2025-07-28T01:00:00.000Z",
+    updated_at: at(2500),
+  },
+];
 
 const SETTINGS: Record<string, Tables<"website_settings">["value"]> = {
   organization_name: "UVICS (Unklab Virtue In Computer Science)",
