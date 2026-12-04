@@ -8,7 +8,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { requirePageAdmin } from "@/lib/auth/page";
-import { serverClient } from "@/lib/supabase/server";
+import { adminDataClient } from "@/lib/admin/server";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { DashboardKpiCard, type DashboardKpiCardProps } from "@/components/admin/dashboard/DashboardKpiCard";
 import {
@@ -39,7 +39,7 @@ type Stat = Omit<DashboardKpiCardProps, "load"> & Partial<Pick<DashboardKpiCardP
 
 export default async function DashboardPage() {
   const admin = await requirePageAdmin();
-  const client = await serverClient();
+  const client = await adminDataClient();
 
   const stats: Stat[] = [
     {
