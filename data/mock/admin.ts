@@ -140,7 +140,7 @@ export const MOCK_AUDIT_LOGS: AuditActivity[] = [
   ["PAGE_PUBLISHED", "pages", MOCK_ADMIN.name],
   ["REGISTRATION_REVIEWED", "registrations", "Sekretaris UVICS"],
   ["PROGRAM_PUBLISHED", "programs", MOCK_ADMIN.name],
-  ["SETTINGS_UPDATED", "website_settings", MOCK_ADMIN.name],
+  ["SETTING_UPDATED", "website_settings", MOCK_ADMIN.name],
   ["ADMIN_LOGIN", "admins", "Sekretaris UVICS"],
   ["MEDIA_COMPLETED", "media", null],
 ].map(([action, entity_type, actor], n) => ({
