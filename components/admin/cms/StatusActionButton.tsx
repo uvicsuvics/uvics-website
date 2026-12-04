@@ -48,7 +48,9 @@ export function StatusActionButton({
       <Button
         type="button"
         size="sm"
-        variant={plan.kind === "archive" ? "danger" : "outline"}
+        // Netral di daftar dan panel; warna merah hanya di dialog konfirmasi arsip.
+        variant="ghost"
+        className="border border-admin-line-strong"
         aria-label={`${plan.label} ${title}`}
         disabled={pending}
         aria-busy={pending}
