@@ -22,7 +22,8 @@ export function AdminBreadcrumb() {
         {breadcrumbs.map((crumb, idx) => {
           const isLast = idx === breadcrumbs.length - 1;
           return (
-            <li key={crumb.href || idx} className="flex items-center gap-1.5 min-w-0">
+            // href bisa sama antar-remah ("Admin" dan "Dashboard"), jadi key memakai posisi.
+            <li key={`${idx}-${crumb.label}`} className="flex items-center gap-1.5 min-w-0">
               {idx > 0 && (
                 <span className="text-admin-line-strong select-none" aria-hidden="true">
                   /
