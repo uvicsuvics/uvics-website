@@ -13,7 +13,7 @@ export default function AdminNotFound() {
           Kembali ke dashboard
         </Button>
       }
-      className="bg-white"
+      className="bg-admin-panel"
     />
   );
 }

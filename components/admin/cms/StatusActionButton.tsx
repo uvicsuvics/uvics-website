@@ -57,7 +57,7 @@ export function StatusActionButton({
         {plan.label}
       </Button>
       {error ? (
-        <p role="alert" className="basis-full text-xs text-error">
+        <p role="alert" className="basis-full text-xs text-admin-danger">
           {error}
         </p>
       ) : null}

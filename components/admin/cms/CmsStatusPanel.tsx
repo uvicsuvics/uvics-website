@@ -34,7 +34,7 @@ export function CmsStatusPanel({
     ["Diperbarui", entry.updated_at],
   ];
   return (
-    <div className="flex flex-col gap-4 border-t border-gray-200 pt-4">
+    <div className="flex flex-col gap-4 border-t border-admin-line pt-4">
       <div className="flex flex-wrap gap-2 [&>button]:w-full">
         <CmsStatusAction
           id={entry.id}
@@ -49,8 +49,8 @@ export function CmsStatusPanel({
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
         {dates.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-gray-600">{label}</dt>
-            <dd className="text-gray-900">{formatDate(toWitaDate(value))}</dd>
+            <dt className="text-admin-ink-muted">{label}</dt>
+            <dd className="text-admin-ink">{formatDate(toWitaDate(value))}</dd>
           </div>
         ))}
       </dl>
