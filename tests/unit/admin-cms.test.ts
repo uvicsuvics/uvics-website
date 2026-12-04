@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getAdminBreadcrumbs } from "@/config/admin-navigation";
 import {
   callAction,
+  cmsPublicHref,
   cmsErrorMap,
   cmsFailureView,
   countByStatus,
@@ -61,6 +62,14 @@ describe("aksi status", () => {
       label: "Terbitkan ulang",
       confirm: { title: 'Terbitkan ulang "KABEL"?', description: "Program akan tampil lagi di website." },
     });
+  });
+
+  it("tautan publik hanya untuk entri Terbit yang punya route publik", () => {
+    expect(cmsPublicHref("program", "kabel", "PUBLISHED")).toBe("/programs/kabel");
+    expect(cmsPublicHref("program", "kabel", "DRAFT")).toBeUndefined();
+    expect(cmsPublicHref("program", "kabel", "ARCHIVED")).toBeUndefined();
+    // Belum ada route publik yang merender halaman CMS per slug.
+    expect(cmsPublicHref("halaman", "tentang", "PUBLISHED")).toBeUndefined();
   });
 
   it("pesan sukses per notice, notice tak dikenal diabaikan", () => {
