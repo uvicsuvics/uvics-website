@@ -107,6 +107,7 @@ try {
     "tests/db/media.sql",
     "tests/db/rate-limit.sql",
     "tests/db/organization.sql",
+    "tests/db/public-organization.sql",
     "tests/db/membership.sql",
     "tests/db/registration-conversion.sql",
     "tests/db/content.sql",
