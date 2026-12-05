@@ -8,6 +8,11 @@ export interface RecruitmentInfo {
   registrationUrl: string;
   guidebookUrl: string;
   benefits: string[];
+  /** Fakta singkat di bawah CTA beranda: nilai besar dan keterangannya. */
+  highlights: {
+    value: string;
+    label: string;
+  }[];
   steps: {
     number: string;
     title: string;
@@ -18,9 +23,8 @@ export interface RecruitmentInfo {
 export const CURRENT_RECRUITMENT: RecruitmentInfo = {
   status: "open",
   batchName: "Batch 2026 / 2027",
-  headline: "Be an Achiever, Carve Your Future",
-  subheadline:
-    "Bergabung dengan mahasiswa dari berbagai jurusan untuk bertumbuh, berkolaborasi, dan berprestasi bersama di perlombaan.",
+  headline: "Satu langkah menuju prestasimu",
+  subheadline: "Gabung bersama mahasiswa yang bertumbuh dan berprestasi lewat perlombaan.",
   targetAudience: "Terbuka bagi mahasiswa Universitas Klabat dari berbagai tingkat dan jurusan",
   deadlineText: "Pendaftaran ditutup pada 15 Oktober 2026",
   registrationUrl: "/join",
@@ -31,6 +35,11 @@ export const CURRENT_RECRUITMENT: RecruitmentInfo = {
     "Prestasi lomba dapat diunggah di Instagram UVICS sebagai portofolio",
     "Pendampingan lomba (Mentor Community) dan pencarian lomba (Competition Finder)",
     "Bebas memilih ikut lomba atau tidak, dan tidak ada kegiatan organisasi pada masa ujian",
+  ],
+  highlights: [
+    { value: "Semua jurusan", label: "Untuk mahasiswa aktif Universitas Klabat" },
+    { value: "Gratis", label: "Tanpa biaya pendaftaran" },
+    { value: "2 semester", label: "Bersedia menjalani masa jabatan satu tahun" },
   ],
   steps: [
     {
