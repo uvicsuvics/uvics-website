@@ -65,6 +65,18 @@ Identitas fixture pada `.runtime/auth-fixtures.json`; credential terpisah di `.r
 
 HTTPS smoke memakai build produksi di belakang TLS localhost dan sertifikat uji, tanpa mengubah trust OS. `TEST_APP_URL=https://localhost:3000` menerima sertifikat lokal hanya pada alamat itu. Test mengubah hint expiry cookie fixture untuk memicu refresh nyata, lalu memeriksa ID sesi tetap, Secure/Lax/host-only, dan no-store. Next dev menimpa Cache-Control halaman menjadi no-cache/must-revalidate; bukti no-store halaman harus berasal dari production build.
 
+### Bukti login/logout admin hosted (#56)
+
+Semua langkah memakai satu run fixture yang sama:
+
+1. Arsipkan `.runtime/auth-fixtures.json` dan `.runtime/auth-credentials.json` dari run lama bila ada.
+2. `npm run verify:auth -- <project-ref-terverifikasi>`.
+3. `npm run build`, lalu `next start` dengan `RATE_LIMIT_NAMESPACE=issue7_<run>` dan `APP_ORIGIN=http://localhost:3000`. Jalankan `RUN_HOSTED_TESTS=1 npx playwright test tests/e2e/auth.spec.ts`.
+4. Ulangi untuk HTTPS: `next start -p 3001 -H 127.0.0.1` dengan `APP_ORIGIN=https://localhost:3000`, proxy TLS di port 3000 (sertifikat self-signed sementara di luar repo) yang meneruskan ke 3001 sambil mengirim `x-forwarded-proto: https` dan `x-forwarded-host` asli, lalu jalankan tes yang sama dengan `TEST_APP_URL=https://localhost:3000`.
+5. Setelah kedua pass lulus, `node scripts/retire-fixtures.mjs <project-ref-terverifikasi>`. Jangan retire sebelum tes lulus, karena run yang sudah retired tidak bisa dipakai lagi.
+
+Run 6 Desember 2026: verify:auth PASS (9 cek, termasuk kredensial salah ditolak serta signup publik dan anonymous mati), `auth.spec.ts` 4/4 lulus di HTTP dan HTTPS, lalu tiga fixture dinonaktifkan dan di-ban. `media.spec.ts` tidak dijalankan pada run ini.
+
 ## Cleanup terarah
 
 ```sh
