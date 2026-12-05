@@ -168,6 +168,8 @@ test("real admin login, generic failure, cookies and current-session logout", as
   }
   await page.goto("/admin/login");
   await expect(page).toHaveURL(/\/admin\/dashboard$/);
+  // Sejak redesign shell admin (#70), logout sesi ini ada di menu profil topbar.
+  await page.getByRole("button", { name: "Menu profil administrator" }).click();
   await page.getByRole("button", { name: "Keluar dari sesi ini" }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);
   await page.goto("/admin/dashboard");
