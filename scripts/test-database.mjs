@@ -107,6 +107,7 @@ try {
     "tests/db/media.sql",
     "tests/db/rate-limit.sql",
     "tests/db/organization.sql",
+    "tests/db/public-organization.sql",
     "tests/db/membership.sql",
     "tests/db/registration-conversion.sql",
     "tests/db/content.sql",
@@ -168,7 +169,7 @@ try {
       ).rows[0].id;
       const pos = (
         await client.query(
-          "insert into public.positions (name, level) values ('Pos Conc', 'Staff') returning id",
+          "insert into public.positions (name, level) values ('Pos Conc', 'MEMBER') returning id",
         )
       ).rows[0].id;
       const period = (
