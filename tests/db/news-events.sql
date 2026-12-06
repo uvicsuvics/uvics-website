@@ -250,8 +250,16 @@ begin
       raise exception 'unauthorized publish_post allowed';
     exception when insufficient_privilege then null; end;
     begin
+      perform public.publish_post('00000000-0000-4000-8000-000000007701'::uuid);
+      raise exception 'unauthorized idempotent publish_post allowed';
+    exception when insufficient_privilege then null; end;
+    begin
       perform public.archive_post('00000000-0000-4000-8000-000000007701'::uuid);
       raise exception 'unauthorized archive_post allowed';
+    exception when insufficient_privilege then null; end;
+    begin
+      perform public.archive_post('00000000-0000-4000-8000-000000007703'::uuid);
+      raise exception 'unauthorized idempotent archive_post allowed';
     exception when insufficient_privilege then null; end;
     begin
       perform public.create_event('{"title":"X","slug":"x","start_at":"2026-12-22T09:00:00Z"}'::jsonb);
@@ -266,8 +274,16 @@ begin
       raise exception 'unauthorized publish_event allowed';
     exception when insufficient_privilege then null; end;
     begin
+      perform public.publish_event('00000000-0000-4000-8000-000000007711'::uuid);
+      raise exception 'unauthorized idempotent publish_event allowed';
+    exception when insufficient_privilege then null; end;
+    begin
       perform public.archive_event('00000000-0000-4000-8000-000000007711'::uuid);
       raise exception 'unauthorized archive_event allowed';
+    exception when insufficient_privilege then null; end;
+    begin
+      perform public.archive_event('00000000-0000-4000-8000-000000007713'::uuid);
+      raise exception 'unauthorized idempotent archive_event allowed';
     exception when insufficient_privilege then null; end;
     reset role;
   end loop;
@@ -284,7 +300,9 @@ insert into private.upload_intents (
   ('00000000-0000-4000-8000-000000007903', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000007903', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-evt-7903', 1, 'webp', 1000, 100, 100),
   ('00000000-0000-4000-8000-000000007904', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000007904', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-evt-7904', 1, 'png', 1000, 100, 100),
   ('00000000-0000-4000-8000-000000007905', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000007905', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'PENDING', 'HELD', null, null, null, null, null, null),
-  ('00000000-0000-4000-8000-000000007906', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000007906', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-cert-7906', 1, 'pdf', 5000, 0, 0);
+  ('00000000-0000-4000-8000-000000007906', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000007906', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-cert-7906', 1, 'pdf', 5000, 0, 0),
+  ('00000000-0000-4000-8000-000000007907', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000007907', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-post-7907', 1, 'webp', 1000, 100, 100),
+  ('00000000-0000-4000-8000-000000007908', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000007908', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-evt-7908', 1, 'webp', 1000, 100, 100);
 
 -- 5. Active admin: membaca semua baris, validasi media, RPC CRUD + publish + archive ter-audit
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
@@ -293,9 +311,12 @@ do $$
 declare
   p_res jsonb;
   p_id uuid;
+  p_pub_id uuid;
   e_res jsonb;
   e_id uuid;
+  e_pub_id uuid;
   orig_pub_at timestamptz;
+  v_payload jsonb;
   audit_rec public.audit_logs;
 begin
   if (select count(*) from public.posts) <> 4 or (select count(*) from public.events) <> 5 then
@@ -320,10 +341,12 @@ begin
     perform public.create_post(jsonb_build_object('title', 'P', 'slug', 'bad-cat-post', 'thumbnail', '00000000-0000-4000-8000-000000007906'));
     raise exception 'certificate accepted for post thumbnail';
   exception when sqlstate '22023' then null; end;
-  begin
-    perform public.create_post('["title"]'::jsonb);
-    raise exception 'non-object post payload accepted';
-  exception when check_violation then null; end;
+  foreach v_payload in array array['["title"]'::jsonb, 'null'::jsonb, null::jsonb] loop
+    begin
+      perform public.create_post(v_payload);
+      raise exception 'non-object create_post payload accepted: %', v_payload;
+    exception when check_violation then null; end;
+  end loop;
 
   -- create_post selalu DRAFT + published_at NULL, mengikat thumbnail dan menulis audit
   p_res := public.create_post(jsonb_build_object(
@@ -346,6 +369,13 @@ begin
      or audit_rec.new_values is distinct from '{"title":"Berita Baru","slug":"berita-baru"}'::jsonb then
     raise exception 'POST_CREATED audit mismatch: %', to_jsonb(audit_rec);
   end if;
+
+  foreach v_payload in array array['["title"]'::jsonb, 'null'::jsonb, null::jsonb] loop
+    begin
+      perform public.update_post(p_id, v_payload);
+      raise exception 'non-object update_post payload accepted: %', v_payload;
+    exception when check_violation then null; end;
+  end loop;
 
   -- No-op update pada fixture ber-updated_at lama tidak menggeser updated_at & tidak menulis audit
   perform public.update_post('00000000-0000-4000-8000-000000007702'::uuid, jsonb_build_object('title', 'Berita Draft', 'status', 'PUBLISHED'));
@@ -370,11 +400,16 @@ begin
     raise exception 'POST_UPDATED audit mismatch: %', to_jsonb(audit_rec);
   end if;
 
-  -- publish_post -> idempotent -> archive_post -> re-publish mempertahankan published_at awal
+  -- publish_post -> idempotent -> archive_post -> re-publish mempertahankan published_at lama & isi audit
   p_res := public.publish_post(p_id);
   orig_pub_at := (p_res->>'published_at')::timestamptz;
   if p_res->>'status' is distinct from 'PUBLISHED' or orig_pub_at is null then
     raise exception 'publish_post failed';
+  end if;
+  select * into strict audit_rec from public.audit_logs where action = 'POST_PUBLISHED' and entity_id = p_id;
+  if audit_rec.old_values is distinct from '{"status":"DRAFT"}'::jsonb
+     or audit_rec.new_values is distinct from '{"status":"PUBLISHED"}'::jsonb then
+    raise exception 'POST_PUBLISHED audit mismatch: %', to_jsonb(audit_rec);
   end if;
   perform public.publish_post(p_id); -- idempotent
   if (select count(*) from public.audit_logs where action = 'POST_PUBLISHED' and entity_id = p_id) <> 1 then
@@ -384,16 +419,26 @@ begin
   if p_res->>'status' is distinct from 'ARCHIVED' then
     raise exception 'archive_post failed';
   end if;
+  select * into strict audit_rec from public.audit_logs where action = 'POST_ARCHIVED' and entity_id = p_id;
+  if audit_rec.old_values is distinct from '{"status":"PUBLISHED"}'::jsonb
+     or audit_rec.new_values is distinct from '{"status":"ARCHIVED"}'::jsonb then
+    raise exception 'POST_ARCHIVED audit mismatch: %', to_jsonb(audit_rec);
+  end if;
   perform public.archive_post(p_id); -- idempotent
   if (select count(*) from public.audit_logs where action = 'POST_ARCHIVED' and entity_id = p_id) <> 1 then
     raise exception 'archive_post not idempotent';
   end if;
   -- Mengosongkan thumbnail saat archived melepas 7902
   perform public.update_post(p_id, '{"thumbnail":null}'::jsonb);
-  -- Terbit ulang dari ARCHIVED mempertahankan published_at lama
-  p_res := public.publish_post(p_id);
-  if (p_res->>'published_at')::timestamptz is distinct from orig_pub_at then
-    raise exception 're-publish post overwrote published_at';
+  -- Terbit ulang dari ARCHIVED pada fixture 7703 (published_at 2026-10-01) mempertahankan published_at lama + trigger updated_at bergeser
+  p_res := public.publish_post('00000000-0000-4000-8000-000000007703'::uuid);
+  if p_res->>'status' is distinct from 'PUBLISHED'
+     or (p_res->>'published_at')::timestamptz is distinct from '2026-10-01T09:00:00+08:00'::timestamptz then
+    raise exception 're-publish post overwrote historical published_at: %', p_res;
+  end if;
+  p_res := public.update_post('00000000-0000-4000-8000-000000007703'::uuid, '{"title":"Berita Arsip Terbit Ulang"}'::jsonb);
+  if (p_res->>'updated_at')::timestamptz <= '2020-01-01T00:00:00Z'::timestamptz then
+    raise exception 'posts_updated trigger did not advance updated_at';
   end if;
 
   -- Events: end_at < start_at & non-objek ditolak
@@ -406,6 +451,12 @@ begin
     ));
     raise exception 'create_event accepted end_at before start_at';
   exception when check_violation then null; end;
+  foreach v_payload in array array['["title"]'::jsonb, 'null'::jsonb, null::jsonb] loop
+    begin
+      perform public.create_event(v_payload);
+      raise exception 'non-object create_event payload accepted: %', v_payload;
+    exception when check_violation then null; end;
+  end loop;
 
   e_res := public.create_event(jsonb_build_object(
     'title', 'Event Baru',
@@ -431,6 +482,13 @@ begin
     raise exception 'EVENT_CREATED audit mismatch: %', to_jsonb(audit_rec);
   end if;
 
+  foreach v_payload in array array['["title"]'::jsonb, 'null'::jsonb, null::jsonb] loop
+    begin
+      perform public.update_event(e_id, v_payload);
+      raise exception 'non-object update_event payload accepted: %', v_payload;
+    exception when check_violation then null; end;
+  end loop;
+
   -- update_event end_at sebelum start_at lama ditolak 23514
   begin
     perform public.update_event(e_id, '{"end_at":"2026-12-26T08:00:00+08:00"}'::jsonb);
@@ -442,6 +500,12 @@ begin
   if (select updated_at from public.events where id = '00000000-0000-4000-8000-000000007712') is distinct from '2020-01-01T00:00:00Z'::timestamptz
      or exists (select from public.audit_logs where action = 'EVENT_UPDATED' and entity_id = '00000000-0000-4000-8000-000000007712') then
     raise exception 'no-op update_event modified updated_at or wrote audit';
+  end if;
+
+  -- Update nyata pada fixture event ber-updated_at lama menggeser updated_at (events_updated trigger)
+  e_res := public.update_event('00000000-0000-4000-8000-000000007713'::uuid, '{"title":"Event Arsip Revisi"}'::jsonb);
+  if (e_res->>'updated_at')::timestamptz <= '2020-01-01T00:00:00Z'::timestamptz then
+    raise exception 'events_updated trigger did not advance updated_at';
   end if;
 
   e_res := public.update_event(e_id, jsonb_build_object(
@@ -460,10 +524,15 @@ begin
     raise exception 'EVENT_UPDATED audit mismatch: %', to_jsonb(audit_rec);
   end if;
 
-  -- publish_event -> archive_event
+  -- publish_event -> archive_event (verifikasi idempoten & isi audit)
   e_res := public.publish_event(e_id);
   if e_res->>'publication_status' is distinct from 'PUBLISHED' then
     raise exception 'publish_event failed';
+  end if;
+  select * into strict audit_rec from public.audit_logs where action = 'EVENT_PUBLISHED' and entity_id = e_id;
+  if audit_rec.old_values is distinct from '{"publication_status":"DRAFT"}'::jsonb
+     or audit_rec.new_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb then
+    raise exception 'EVENT_PUBLISHED audit mismatch: %', to_jsonb(audit_rec);
   end if;
   perform public.publish_event(e_id);
   if (select count(*) from public.audit_logs where action = 'EVENT_PUBLISHED' and entity_id = e_id) <> 1 then
@@ -473,10 +542,30 @@ begin
   if e_res->>'publication_status' is distinct from 'ARCHIVED' then
     raise exception 'archive_event failed';
   end if;
+  select * into strict audit_rec from public.audit_logs where action = 'EVENT_ARCHIVED' and entity_id = e_id;
+  if audit_rec.old_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb
+     or audit_rec.new_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb then
+    raise exception 'EVENT_ARCHIVED audit mismatch: %', to_jsonb(audit_rec);
+  end if;
   perform public.archive_event(e_id);
   if (select count(*) from public.audit_logs where action = 'EVENT_ARCHIVED' and entity_id = e_id) <> 1 then
     raise exception 'archive_event not idempotent';
   end if;
+
+  -- Siapkan post & event untuk uji proteksi intent berstatus PUBLISHING (7907, 7908)
+  p_pub_id := (public.create_post(jsonb_build_object(
+    'title', 'Berita Publishing',
+    'slug', 'berita-publishing',
+    'thumbnail', '00000000-0000-4000-8000-000000007907'
+  ))->>'id')::uuid;
+  e_pub_id := (public.create_event(jsonb_build_object(
+    'title', 'Event Publishing',
+    'slug', 'event-publishing',
+    'start_at', '2026-12-27T09:00:00+08:00',
+    'poster', '00000000-0000-4000-8000-000000007908'
+  ))->>'id')::uuid;
+  perform set_config('uvics.test_post_pub_id', p_pub_id::text, true);
+  perform set_config('uvics.test_event_pub_id', e_pub_id::text, true);
 
   -- Missing ID -> P0002
   begin
@@ -490,8 +579,30 @@ begin
 end$$;
 reset role;
 
--- Verifikasi pelepasan intent media yatim (7901, 7902, 7903 dilepas; 7904 tetap terikat ke event)
+-- Tandai 7907 (post) dan 7908 (event) sebagai PUBLISHING, lalu kosongkan kolom media keduanya
 do $$
+declare
+  u uuid := '00000000-0000-4000-8000-000000000001';
+  s uuid := '00000000-0000-4000-8000-000000000011';
+begin
+  perform public.begin_media_publication(u, s, '00000000-0000-4000-8000-000000007907'::uuid, 'post', current_setting('uvics.test_post_pub_id')::uuid);
+  perform public.begin_media_publication(u, s, '00000000-0000-4000-8000-000000007908'::uuid, 'event', current_setting('uvics.test_event_pub_id')::uuid);
+end$$;
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+begin
+  perform public.update_post(current_setting('uvics.test_post_pub_id')::uuid, '{"thumbnail":null}'::jsonb);
+  perform public.update_event(current_setting('uvics.test_event_pub_id')::uuid, '{"poster":null}'::jsonb);
+end$$;
+reset role;
+
+-- Verifikasi pelepasan intent media yatim (7901..7903 dilepas; 7904 tetap terikat ke event; 7907 & 7908 PUBLISHING tidak dilepas)
+do $$
+declare
+  v_post_pub_id uuid := current_setting('uvics.test_post_pub_id')::uuid;
+  v_event_pub_id uuid := current_setting('uvics.test_event_pub_id')::uuid;
 begin
   if (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000007901') is not null
      or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000007902') is not null
@@ -501,6 +612,16 @@ begin
   if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000007904') is distinct from 'event'
      or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000007904') is null then
     raise exception 'active event poster intent 7904 was not bound';
+  end if;
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000007907') is distinct from 'post'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000007907') is distinct from v_post_pub_id
+     or (select publication_status from private.upload_intents where id = '00000000-0000-4000-8000-000000007907') is distinct from 'PUBLISHING' then
+    raise exception 'PUBLISHING post intent 7907 was released or altered';
+  end if;
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000007908') is distinct from 'event'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000007908') is distinct from v_event_pub_id
+     or (select publication_status from private.upload_intents where id = '00000000-0000-4000-8000-000000007908') is distinct from 'PUBLISHING' then
+    raise exception 'PUBLISHING event intent 7908 was released or altered';
   end if;
 end$$;
 

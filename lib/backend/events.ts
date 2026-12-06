@@ -55,7 +55,6 @@ export const updateEventSchema = z
     path: ["end_at"],
   });
 
-export const eventSchema = createEventSchema;
 export type EventInput = z.infer<typeof createEventSchema>;
 
 export const adminEventDto = z.object({
@@ -200,8 +199,6 @@ export async function getAdminEvent(client: Client, id: string): Promise<AdminEv
   if (!parsed.success) throw new AppError("SERVICE_UNAVAILABLE");
   return parsed.data;
 }
-
-export const getAdminEventById = getAdminEvent;
 
 /** Membuat event baru berstatus publikasi `DRAFT` melalui RPC ter-audit `create_event`. */
 export async function createEvent(client: Client, input: unknown): Promise<AdminEventDto> {

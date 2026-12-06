@@ -38,7 +38,6 @@ export const updatePostSchema = z
   .strict()
   .refine((data) => Object.keys(data).length > 0, "Tidak ada field yang diubah.");
 
-export const postSchema = createPostSchema;
 export type PostInput = z.infer<typeof createPostSchema>;
 
 export const adminPostDto = z.object({
@@ -116,8 +115,6 @@ export async function listPublicPosts(client: Client, raw: unknown = {}) {
   };
 }
 
-export const listPublicNews = listPublicPosts;
-
 /** Detail satu berita terbit berdasarkan slug dengan proyeksi D41. */
 export async function getPublicPostBySlug(client: Client, slug: string): Promise<NewsArticle> {
   if (!slugSchema.safeParse(slug).success) throw new AppError("NOT_FOUND");
@@ -133,8 +130,6 @@ export async function getPublicPostBySlug(client: Client, slug: string): Promise
   if (!data) throw new AppError("NOT_FOUND");
   return toNewsArticle(data);
 }
-
-export const getPublicNewsBySlug = getPublicPostBySlug;
 
 function writeError(error: { code?: string }): never {
   if (error.code === "23505") throw new AppError("CONFLICT", { fieldErrors: { slug: ["Slug sudah dipakai."] } });
@@ -173,8 +168,6 @@ export async function getAdminPost(client: Client, id: string): Promise<AdminPos
   if (!parsed.success) throw new AppError("SERVICE_UNAVAILABLE");
   return parsed.data;
 }
-
-export const getAdminPostById = getAdminPost;
 
 /** Membuat berita baru berstatus `DRAFT` melalui RPC ter-audit `create_post`. */
 export async function createPost(client: Client, input: unknown): Promise<AdminPostDto> {
