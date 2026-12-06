@@ -919,25 +919,18 @@ set local role authenticated;
 do $$
 declare
   comp_id uuid;
-  comp_other_id uuid;
-  comp_pub_id uuid;
-  comp_reuse_id uuid;
   ach_id uuid;
-  ach_pub_id uuid;
-  proj_id uuid;
-  proj_reuse_id uuid;
   audit_rec public.audit_logs;
 begin
-  -- 7a. Competition: ganti poster -> kosongkan poster -> hapus
+  -- 7a. Competition: ganti poster (911 -> 912) sambil record masih ada
   comp_id := (public.create_competition(jsonb_build_object(
     'title', 'Release Comp', 'slug', 'release-comp', 'organizer', 'UVICS',
     'poster', '00000000-0000-4000-8000-000000000911'
   ))->>'id')::uuid;
   perform public.update_competition(comp_id, jsonb_build_object('poster', '00000000-0000-4000-8000-000000000912'));
-  perform public.update_competition(comp_id, jsonb_build_object('poster', null));
-  perform public.delete_competition(comp_id);
+  perform set_config('uvics.test_comp_id', comp_id::text, true);
 
-  -- 7b. Achievement: ganti cover_image & certificate_file -> kosongkan certificate_file -> pasang lagi -> hapus
+  -- 7b. Achievement: ganti cover_image & certificate_file (913 -> 915, 914 -> 916) sambil record masih ada
   ach_id := (public.create_achievement(jsonb_build_object(
     'title', 'Release Ach', 'slug', 'release-ach', 'competition_name', 'Comp', 'ranking', '1', 'achievement_date', '2026-04-01',
     'cover_image', '00000000-0000-4000-8000-000000000913',
@@ -952,7 +945,86 @@ begin
   if audit_rec.new_values->'changed_fields' is distinct from '["certificate_file","cover_image"]'::jsonb then
     raise exception 'achievement media replace changed_fields mismatch: %', to_jsonb(audit_rec);
   end if;
-  perform public.update_achievement(ach_id, jsonb_build_object('certificate_file', null));
+  perform set_config('uvics.test_ach_id', ach_id::text, true);
+end$$;
+reset role;
+
+-- Buktikan pelepasan pada update_competition (911) dan update_achievement (913, 914) SEBELUM record dihapus
+do $$
+declare
+  v_comp_id uuid := current_setting('uvics.test_comp_id')::uuid;
+  v_ach_id uuid := current_setting('uvics.test_ach_id')::uuid;
+  v_intent uuid;
+begin
+  foreach v_intent in array array[
+    '00000000-0000-4000-8000-000000000911'::uuid,
+    '00000000-0000-4000-8000-000000000913'::uuid,
+    '00000000-0000-4000-8000-000000000914'::uuid
+  ] loop
+    if (select reference_type from private.upload_intents where id = v_intent) is not null
+       or (select reference_id from private.upload_intents where id = v_intent) is not null then
+      raise exception 'update_* replace did not release % before delete', v_intent;
+    end if;
+  end loop;
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000912') is distinct from 'competition'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000912') is distinct from v_comp_id then
+    raise exception 'current competition poster 912 is not bound to comp_id';
+  end if;
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000915') is distinct from 'achievement'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000915') is distinct from v_ach_id
+     or (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000916') is distinct from 'achievement_certificate'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000916') is distinct from v_ach_id then
+    raise exception 'current achievement media 915/916 are not bound to ach_id';
+  end if;
+end$$;
+
+-- Kosongkan poster competition (912) dan certificate_file achievement (916), lalu verifikasi lagi sebelum delete_*
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+begin
+  perform public.update_competition(current_setting('uvics.test_comp_id')::uuid, jsonb_build_object('poster', null));
+  perform public.update_achievement(current_setting('uvics.test_ach_id')::uuid, jsonb_build_object('certificate_file', null));
+end$$;
+reset role;
+
+do $$
+declare
+  v_ach_id uuid := current_setting('uvics.test_ach_id')::uuid;
+  v_intent uuid;
+begin
+  foreach v_intent in array array[
+    '00000000-0000-4000-8000-000000000912'::uuid,
+    '00000000-0000-4000-8000-000000000916'::uuid
+  ] loop
+    if (select reference_type from private.upload_intents where id = v_intent) is not null
+       or (select reference_id from private.upload_intents where id = v_intent) is not null then
+      raise exception 'update_* clear did not release % before delete', v_intent;
+    end if;
+  end loop;
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000915') is distinct from 'achievement'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000915') is distinct from v_ach_id then
+    raise exception 'achievement cover_image 915 was unexpectedly released when clearing certificate_file';
+  end if;
+end$$;
+
+-- Pasang ulang 912 & tambah 917 lalu hapus record (uji delete_competition & delete_achievement), plus 7c, 7d, 7e
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  comp_id uuid := current_setting('uvics.test_comp_id')::uuid;
+  ach_id uuid := current_setting('uvics.test_ach_id')::uuid;
+  comp_other_id uuid;
+  comp_pub_id uuid;
+  comp_reuse_id uuid;
+  ach_pub_id uuid;
+  proj_id uuid;
+  proj_reuse_id uuid;
+begin
+  perform public.update_competition(comp_id, jsonb_build_object('poster', '00000000-0000-4000-8000-000000000912'));
+  perform public.delete_competition(comp_id);
+
   perform public.update_achievement(ach_id, jsonb_build_object('certificate_file', '00000000-0000-4000-8000-000000000917'));
   perform public.delete_achievement(ach_id);
 
@@ -1005,6 +1077,21 @@ begin
 end$$;
 reset role;
 
+-- 7f. Sisipkan record dengan kolom menunjuk UUID intent milik record lain (920): beda reference_id & beda reference_type
+do $$
+declare
+  v_comp_other_id uuid := current_setting('uvics.test_comp_other_id')::uuid;
+  v_comp_foreign_id uuid;
+begin
+  insert into public.competitions (title, slug, organizer, poster)
+  values ('Foreign Ref Comp', 'foreign-ref-comp', 'UVICS', '00000000-0000-4000-8000-000000000920')
+  returning id into v_comp_foreign_id;
+  perform set_config('uvics.test_comp_foreign_id', v_comp_foreign_id::text, true);
+
+  insert into public.projects (id, title, slug, summary, cover_image)
+  values (v_comp_other_id, 'Foreign Type Proj', 'foreign-type-proj', 'Ringkasan', '00000000-0000-4000-8000-000000000920');
+end$$;
+
 -- Tandai 918 sebagai PUBLIC (selesai dipublikasikan) serta 921 dan 922 sedang PUBLISHING
 do $$
 declare
@@ -1017,13 +1104,39 @@ begin
   perform public.begin_media_publication(u, s, '00000000-0000-4000-8000-000000000922'::uuid, 'achievement', current_setting('uvics.test_ach_pub_id')::uuid);
 end$$;
 
--- Ganti cover_image PUBLIC (918 -> 919) & hapus project, lalu kosongkan & hapus record yang memiliki intent PUBLISHING (921, 922)
+-- Ganti cover_image PUBLIC (918 -> 919) & verifikasi 918 dilepas sebelum project dihapus, lalu uji record lain & PUBLISHING
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
 set local role authenticated;
 do $$
 begin
   perform public.update_project(current_setting('uvics.test_proj_id')::uuid, jsonb_build_object('cover_image', '00000000-0000-4000-8000-000000000919'));
+end$$;
+reset role;
+
+do $$
+declare
+  v_proj_id uuid := current_setting('uvics.test_proj_id')::uuid;
+begin
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000918') is not null
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000918') is not null then
+    raise exception 'update_project did not release PUBLIC intent 918 before delete';
+  end if;
+  if (select reference_type from private.upload_intents where id = '00000000-0000-4000-8000-000000000919') is distinct from 'project'
+     or (select reference_id from private.upload_intents where id = '00000000-0000-4000-8000-000000000919') is distinct from v_proj_id then
+    raise exception 'current project cover_image 919 is not bound to proj_id';
+  end if;
+end$$;
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+begin
   perform public.delete_project(current_setting('uvics.test_proj_id')::uuid);
+  -- Kosongkan & hapus record yang menunjuk intent 920 milik comp_other_id (tidak boleh melepas 920)
+  perform public.update_competition(current_setting('uvics.test_comp_foreign_id')::uuid, jsonb_build_object('poster', null));
+  perform public.delete_competition(current_setting('uvics.test_comp_foreign_id')::uuid);
+  perform public.update_project(current_setting('uvics.test_comp_other_id')::uuid, jsonb_build_object('cover_image', null));
+  perform public.delete_project(current_setting('uvics.test_comp_other_id')::uuid);
   perform public.update_competition(current_setting('uvics.test_comp_pub_id')::uuid, jsonb_build_object('poster', null));
   perform public.delete_competition(current_setting('uvics.test_comp_pub_id')::uuid);
   perform public.delete_achievement(current_setting('uvics.test_ach_pub_id')::uuid);
