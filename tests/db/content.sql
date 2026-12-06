@@ -5,24 +5,24 @@ insert into public.admins (id, name, is_active) values ('00000000-0000-4000-8000
 insert into auth.sessions (id, user_id, created_at) values ('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000001', statement_timestamp());
 
 insert into public.members (id, full_name) values ('00000000-0000-4000-8000-000000000701', 'Achievement Member'), ('00000000-0000-4000-8000-000000000702', 'Project Member');
-insert into public.competitions (id, title, slug, organizer, status, publication_status) values
-  ('00000000-0000-4000-8000-000000000711', 'Published Comp', 'published-comp', 'Org', 'OPEN', 'PUBLISHED'),
-  ('00000000-0000-4000-8000-000000000712', 'Draft Comp', 'draft-comp', 'Org', 'OPEN', 'DRAFT'),
-  ('00000000-0000-4000-8000-000000000713', 'Archived Comp', 'archived-comp', 'Org', 'FINISHED', 'ARCHIVED');
-insert into public.achievements (id, title, slug, competition_name, ranking, achievement_date, publication_status) values
-  ('00000000-0000-4000-8000-000000000721', 'Published Ach', 'published-ach', 'Comp', 'Juara 1', '2026-01-01', 'PUBLISHED'),
-  ('00000000-0000-4000-8000-000000000722', 'Draft Ach', 'draft-ach', 'Comp', 'Juara 2', '2026-01-02', 'DRAFT'),
-  ('00000000-0000-4000-8000-000000000723', 'Archived Ach', 'archived-ach', 'Comp', 'Juara 3', '2026-01-03', 'ARCHIVED');
+insert into public.competitions (id, title, slug, organizer, status, publication_status, updated_at) values
+  ('00000000-0000-4000-8000-000000000711', 'Published Comp', 'published-comp', 'Org', 'OPEN', 'PUBLISHED', '2020-01-01T00:00:00Z'),
+  ('00000000-0000-4000-8000-000000000712', 'Draft Comp', 'draft-comp', 'Org', 'OPEN', 'DRAFT', statement_timestamp()),
+  ('00000000-0000-4000-8000-000000000713', 'Archived Comp', 'archived-comp', 'Org', 'FINISHED', 'ARCHIVED', '2020-01-01T00:00:00Z');
+insert into public.achievements (id, title, slug, competition_name, ranking, achievement_date, publication_status, updated_at) values
+  ('00000000-0000-4000-8000-000000000721', 'Published Ach', 'published-ach', 'Comp', 'Juara 1', '2026-01-01', 'PUBLISHED', '2020-01-01T00:00:00Z'),
+  ('00000000-0000-4000-8000-000000000722', 'Draft Ach', 'draft-ach', 'Comp', 'Juara 2', '2026-01-02', 'DRAFT', statement_timestamp()),
+  ('00000000-0000-4000-8000-000000000723', 'Archived Ach', 'archived-ach', 'Comp', 'Juara 3', '2026-01-03', 'ARCHIVED', '2020-01-01T00:00:00Z');
 insert into public.achievement_certificates (achievement_id, certificate_file) values
   ('00000000-0000-4000-8000-000000000721', 'uvics/private/certificate-721');
 insert into public.achievement_members (achievement_id, member_id, member_name, role) values
   ('00000000-0000-4000-8000-000000000721', '00000000-0000-4000-8000-000000000701', null, 'Ketua'),
   ('00000000-0000-4000-8000-000000000721', null, 'Peserta Luar', 'Anggota'),
   ('00000000-0000-4000-8000-000000000722', null, 'Peserta Draft', null);
-insert into public.projects (id, title, slug, summary, status, publication_status) values
-  ('00000000-0000-4000-8000-000000000731', 'Published Proj', 'published-proj', 'Ringkasan', 'ARCHIVED', 'PUBLISHED'),
-  ('00000000-0000-4000-8000-000000000732', 'Draft Proj', 'draft-proj', 'Ringkasan', 'PLANNED', 'DRAFT'),
-  ('00000000-0000-4000-8000-000000000733', 'Archived Proj', 'archived-proj', 'Ringkasan', 'COMPLETED', 'ARCHIVED');
+insert into public.projects (id, title, slug, summary, status, publication_status, updated_at) values
+  ('00000000-0000-4000-8000-000000000731', 'Published Proj', 'published-proj', 'Ringkasan', 'ARCHIVED', 'PUBLISHED', '2020-01-01T00:00:00Z'),
+  ('00000000-0000-4000-8000-000000000732', 'Draft Proj', 'draft-proj', 'Ringkasan', 'PLANNED', 'DRAFT', statement_timestamp()),
+  ('00000000-0000-4000-8000-000000000733', 'Archived Proj', 'archived-proj', 'Ringkasan', 'COMPLETED', 'ARCHIVED', '2020-01-01T00:00:00Z');
 insert into public.project_members (project_id, member_id, member_name) values
   ('00000000-0000-4000-8000-000000000731', '00000000-0000-4000-8000-000000000702', null),
   ('00000000-0000-4000-8000-000000000732', null, 'Kontributor Draft');
@@ -234,6 +234,18 @@ begin
     perform public.delete_competition('00000000-0000-4000-8000-000000000712'::uuid);
     raise exception 'anon must not execute delete_competition';
   exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_competition('00000000-0000-4000-8000-000000000711'::uuid);
+    raise exception 'anon must not execute archive_competition';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+    raise exception 'anon must not execute archive_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_project('00000000-0000-4000-8000-000000000731'::uuid);
+    raise exception 'anon must not execute archive_project';
+  exception when insufficient_privilege then null; end;
 end$$;
 reset role;
 
@@ -252,6 +264,18 @@ begin
   begin
     perform public.create_competition('{"title":"X","slug":"x","organizer":"X"}'::jsonb);
     raise exception 'service_role must not execute create_competition';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_competition('00000000-0000-4000-8000-000000000711'::uuid);
+    raise exception 'service_role must not execute archive_competition';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+    raise exception 'service_role must not execute archive_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_project('00000000-0000-4000-8000-000000000731'::uuid);
+    raise exception 'service_role must not execute archive_project';
   exception when insufficient_privilege then null; end;
 end$$;
 reset role;
@@ -364,6 +388,31 @@ begin
   begin
     perform public.get_admin_project('00000000-0000-4000-8000-000000000731'::uuid);
     raise exception 'non-admin must not execute get_admin_project';
+  exception when insufficient_privilege then null; end;
+  -- Issue #89: non-admin ditolak memanggil archive_* baik pada status PUBLISHED maupun jalur idempoten ARCHIVED
+  begin
+    perform public.archive_competition('00000000-0000-4000-8000-000000000711'::uuid);
+    raise exception 'non-admin must not execute archive_competition';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_competition('00000000-0000-4000-8000-000000000713'::uuid);
+    raise exception 'non-admin must not execute idempotent archive_competition';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+    raise exception 'non-admin must not execute archive_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_achievement('00000000-0000-4000-8000-000000000723'::uuid);
+    raise exception 'non-admin must not execute idempotent archive_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_project('00000000-0000-4000-8000-000000000731'::uuid);
+    raise exception 'non-admin must not execute archive_project';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_project('00000000-0000-4000-8000-000000000733'::uuid);
+    raise exception 'non-admin must not execute idempotent archive_project';
   exception when insufficient_privilege then null; end;
 end$$;
 reset role;
@@ -903,6 +952,24 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'content audit fixture failure' then raise; end if;
   end;
+  begin
+    perform public.archive_competition('00000000-0000-4000-8000-000000000711'::uuid);
+    raise exception 'archive_competition without audit succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'content audit fixture failure' then raise; end if;
+  end;
+  begin
+    perform public.archive_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+    raise exception 'archive_achievement without audit succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'content audit fixture failure' then raise; end if;
+  end;
+  begin
+    perform public.archive_project('00000000-0000-4000-8000-000000000731'::uuid);
+    raise exception 'archive_project without audit succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'content audit fixture failure' then raise; end if;
+  end;
 end$$;
 reset role;
 drop trigger fail_content_audit_fixture on public.audit_logs;
@@ -910,10 +977,224 @@ drop function public.fail_content_audit_fixture();
 
 do $$
 begin
-  if exists (select from public.competitions where slug = 'rollback-comp') then
-    raise exception 'competition mutation was not rolled back upon audit failure';
+  if exists (select from public.competitions where slug = 'rollback-comp')
+     or (select publication_status from public.competitions where id = '00000000-0000-4000-8000-000000000711') is distinct from 'PUBLISHED'
+     or (select publication_status from public.achievements where id = '00000000-0000-4000-8000-000000000721') is distinct from 'PUBLISHED'
+     or (select publication_status from public.projects where id = '00000000-0000-4000-8000-000000000731') is distinct from 'PUBLISHED' then
+    raise exception 'competition/archive mutation was not rolled back upon audit failure';
   end if;
 end$$;
+
+-- 7. Issue #89: Archive ter-audit (competitions, achievements, projects), visibilitas anon/non-admin, dan terbit ulang
+insert into auth.sessions (id, user_id, created_at) values
+  ('00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000001', statement_timestamp() - interval '2 hours');
+
+-- Sesi admin kedaluwarsa ditolak 42501 termasuk di jalur idempoten
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000012'::uuid)::text, true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.archive_competition('00000000-0000-4000-8000-000000000713'::uuid);
+    raise exception 'expired session executed archive_competition';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_achievement('00000000-0000-4000-8000-000000000723'::uuid);
+    raise exception 'expired session executed archive_achievement';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.archive_project('00000000-0000-4000-8000-000000000733'::uuid);
+    raise exception 'expired session executed archive_project';
+  exception when insufficient_privilege then null; end;
+end$$;
+reset role;
+
+-- Admin aktif mengarsipkan konten PUBLISHED & DRAFT, memverifikasi audit, trigger updated_at, idempotensi, dan P0002
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  v_res jsonb;
+  v_audit public.audit_logs;
+begin
+  -- Archive PUBLISHED -> ARCHIVED (ketiga entitas)
+  v_res := public.archive_competition('00000000-0000-4000-8000-000000000711'::uuid);
+  if v_res->>'publication_status' is distinct from 'ARCHIVED'
+     or (v_res->>'updated_at')::timestamptz <= '2020-01-01T00:00:00Z'::timestamptz then
+    raise exception 'archive_competition failed on PUBLISHED row: %', v_res;
+  end if;
+  select * into strict v_audit from public.audit_logs
+  where action = 'COMPETITION_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000711';
+  if v_audit.old_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb then
+    raise exception 'COMPETITION_ARCHIVED audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  v_res := public.archive_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+  if v_res->>'publication_status' is distinct from 'ARCHIVED'
+     or (v_res->>'updated_at')::timestamptz <= '2020-01-01T00:00:00Z'::timestamptz then
+    raise exception 'archive_achievement failed on PUBLISHED row: %', v_res;
+  end if;
+  select * into strict v_audit from public.audit_logs
+  where action = 'ACHIEVEMENT_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000721';
+  if v_audit.old_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb then
+    raise exception 'ACHIEVEMENT_ARCHIVED audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  v_res := public.archive_project('00000000-0000-4000-8000-000000000731'::uuid);
+  if v_res->>'publication_status' is distinct from 'ARCHIVED'
+     or (v_res->>'updated_at')::timestamptz <= '2020-01-01T00:00:00Z'::timestamptz then
+    raise exception 'archive_project failed on PUBLISHED row: %', v_res;
+  end if;
+  select * into strict v_audit from public.audit_logs
+  where action = 'PROJECT_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000731';
+  if v_audit.old_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb then
+    raise exception 'PROJECT_ARCHIVED audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  -- Archive DRAFT -> ARCHIVED (audit old_values DRAFT)
+  perform public.archive_competition('00000000-0000-4000-8000-000000000712'::uuid);
+  select * into strict v_audit from public.audit_logs
+  where action = 'COMPETITION_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000712';
+  if v_audit.old_values is distinct from '{"publication_status":"DRAFT"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb then
+    raise exception 'DRAFT COMPETITION_ARCHIVED audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  perform public.archive_achievement('00000000-0000-4000-8000-000000000722'::uuid);
+  select * into strict v_audit from public.audit_logs
+  where action = 'ACHIEVEMENT_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000722';
+  if v_audit.old_values is distinct from '{"publication_status":"DRAFT"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb then
+    raise exception 'DRAFT ACHIEVEMENT_ARCHIVED audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  perform public.archive_project('00000000-0000-4000-8000-000000000732'::uuid);
+  select * into strict v_audit from public.audit_logs
+  where action = 'PROJECT_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000732';
+  if v_audit.old_values is distinct from '{"publication_status":"DRAFT"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb then
+    raise exception 'DRAFT PROJECT_ARCHIVED audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  -- Idempoten saat sudah ARCHIVED (713, 723, 733): updated_at tetap 2020-01-01 dan tidak menulis audit baru
+  v_res := public.archive_competition('00000000-0000-4000-8000-000000000713'::uuid);
+  if v_res->>'publication_status' is distinct from 'ARCHIVED'
+     or (select updated_at from public.competitions where id = '00000000-0000-4000-8000-000000000713') is distinct from '2020-01-01T00:00:00Z'::timestamptz
+     or exists (select from public.audit_logs where action = 'COMPETITION_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000713') then
+    raise exception 'archive_competition not idempotent on ARCHIVED row';
+  end if;
+
+  v_res := public.archive_achievement('00000000-0000-4000-8000-000000000723'::uuid);
+  if v_res->>'publication_status' is distinct from 'ARCHIVED'
+     or (select updated_at from public.achievements where id = '00000000-0000-4000-8000-000000000723') is distinct from '2020-01-01T00:00:00Z'::timestamptz
+     or exists (select from public.audit_logs where action = 'ACHIEVEMENT_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000723') then
+    raise exception 'archive_achievement not idempotent on ARCHIVED row';
+  end if;
+
+  v_res := public.archive_project('00000000-0000-4000-8000-000000000733'::uuid);
+  if v_res->>'publication_status' is distinct from 'ARCHIVED'
+     or (select updated_at from public.projects where id = '00000000-0000-4000-8000-000000000733') is distinct from '2020-01-01T00:00:00Z'::timestamptz
+     or exists (select from public.audit_logs where action = 'PROJECT_ARCHIVED' and entity_id = '00000000-0000-4000-8000-000000000733') then
+    raise exception 'archive_project not idempotent on ARCHIVED row';
+  end if;
+
+  -- Missing ID -> P0002 (no_data_found)
+  begin
+    perform public.archive_competition(gen_random_uuid());
+    raise exception 'missing competition archive reported success';
+  exception when no_data_found then null; end;
+  begin
+    perform public.archive_achievement(gen_random_uuid());
+    raise exception 'missing achievement archive reported success';
+  exception when no_data_found then null; end;
+  begin
+    perform public.archive_project(gen_random_uuid());
+    raise exception 'missing project archive reported success';
+  exception when no_data_found then null; end;
+
+  -- Admin aktif tetap dapat membaca konten yang baru diarsipkan
+  if (select publication_status from public.competitions where id = '00000000-0000-4000-8000-000000000711') is distinct from 'ARCHIVED'
+     or (select publication_status from public.achievements where id = '00000000-0000-4000-8000-000000000721') is distinct from 'ARCHIVED'
+     or (select publication_status from public.projects where id = '00000000-0000-4000-8000-000000000731') is distinct from 'ARCHIVED' then
+    raise exception 'active admin cannot see archived content';
+  end if;
+end$$;
+reset role;
+
+-- Konten ARCHIVED tidak terbaca oleh anon maupun authenticated non-admin
+set local role anon;
+do $$
+begin
+  if exists (select from public.competitions)
+     or exists (select from public.achievements)
+     or exists (select from public.projects)
+     or exists (select from public.achievement_members)
+     or exists (select from public.project_members) then
+    raise exception 'anon leaked archived content or child rows';
+  end if;
+end$$;
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000002"}', true);
+set local role authenticated;
+do $$
+begin
+  if exists (select from public.competitions)
+     or exists (select from public.achievements)
+     or exists (select from public.projects)
+     or exists (select from public.achievement_members)
+     or exists (select from public.project_members) then
+    raise exception 'authenticated non-admin leaked archived content or child rows';
+  end if;
+end$$;
+reset role;
+
+-- Konten ARCHIVED boleh diterbitkan ulang via publish_* (seperti pages & programs) dan kembali terbaca anon
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  v_audit public.audit_logs;
+begin
+  perform public.publish_competition('00000000-0000-4000-8000-000000000711'::uuid);
+  select * into strict v_audit from public.audit_logs
+  where action = 'COMPETITION_PUBLISHED' and entity_id = '00000000-0000-4000-8000-000000000711';
+  if v_audit.old_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb then
+    raise exception 're-publish competition audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  perform public.publish_achievement('00000000-0000-4000-8000-000000000721'::uuid);
+  select * into strict v_audit from public.audit_logs
+  where action = 'ACHIEVEMENT_PUBLISHED' and entity_id = '00000000-0000-4000-8000-000000000721';
+  if v_audit.old_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb then
+    raise exception 're-publish achievement audit mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  perform public.publish_project('00000000-0000-4000-8000-000000000731'::uuid);
+  select * into strict v_audit from public.audit_logs
+  where action = 'PROJECT_PUBLISHED' and entity_id = '00000000-0000-4000-8000-000000000731';
+  if v_audit.old_values is distinct from '{"publication_status":"ARCHIVED"}'::jsonb
+     or v_audit.new_values is distinct from '{"publication_status":"PUBLISHED"}'::jsonb then
+    raise exception 're-publish project audit mismatch: %', to_jsonb(v_audit);
+  end if;
+end$$;
+reset role;
+
+set local role anon;
+do $$
+begin
+  if (select count(*) from public.competitions) <> 1
+     or (select count(*) from public.achievements) <> 1
+     or (select count(*) from public.projects) <> 1 then
+    raise exception 're-published content not visible to anon';
+  end if;
+end$$;
+reset role;
 
 rollback;
 
