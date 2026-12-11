@@ -1,5 +1,5 @@
 "use server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { serverClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -8,6 +8,7 @@ import { AppError, toFailure } from "@/lib/backend/errors";
 import { assertOrigin, trustedIp } from "@/lib/backend/request";
 import { appOrigin } from "@/lib/env/server";
 import { limitLogin } from "@/lib/backend/rate-limit";
+import { ADMIN_THEME_COOKIE, parseAdminTheme } from "@/lib/admin/theme";
 export async function loginAction(input: unknown) {
   try {
     const h = await headers();
@@ -39,6 +40,18 @@ export async function loginAction(input: unknown) {
     return toFailure(error);
   }
   redirect("/admin/dashboard");
+}
+/** Hanya menyimpan preferensi tampilan di cookie; input selain `light`, `dark`, `system` diabaikan. */
+export async function setAdminTheme(input: unknown) {
+  const theme = parseAdminTheme(input);
+  if (theme !== input) return;
+  (await cookies()).set(ADMIN_THEME_COOKIE, theme, {
+    path: "/admin",
+    sameSite: "lax",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 60 * 60 * 24 * 365,
+  });
 }
 export async function logoutAction() {
   try {
