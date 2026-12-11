@@ -29,7 +29,11 @@ insert into public.members (id, full_name, nim, email, phone, batch, bio, public
   ('00000000-0000-4000-8000-000000048033', 'Citra Privat', '10502180003', 'citra@student.unklab.ac.id', null, 2024, null, false, null),
   ('00000000-0000-4000-8000-000000048034', 'Dewi Terhapus', '10502180004', 'dewi@student.unklab.ac.id', null, 2024, null, true, statement_timestamp()),
   ('00000000-0000-4000-8000-000000048035', 'Eka Mendatang', '10502180005', 'eka@student.unklab.ac.id', null, 2025, null, true, null),
-  ('00000000-0000-4000-8000-000000048036', 'Fajar Lama', '10502180006', 'fajar@student.unklab.ac.id', null, 2022, null, true, null);
+  ('00000000-0000-4000-8000-000000048036', 'Fajar Lama', '10502180006', 'fajar@student.unklab.ac.id', null, 2022, null, true, null),
+  ('00000000-0000-4000-8000-000000048037', 'Gita Berakhir', '10502180007', 'gita@student.unklab.ac.id', null, 2023, null, true, null),
+  ('00000000-0000-4000-8000-000000048038', 'Hana Hari Ini', '10502180008', 'hana@student.unklab.ac.id', null, 2023, null, true, null),
+  ('00000000-0000-4000-8000-000000048039', 'Indra Masa Depan', '10502180009', 'indra@student.unklab.ac.id', null, 2023, null, true, null),
+  ('00000000-0000-4000-8000-000000048040', 'Joko Purna', '10502180010', 'joko@student.unklab.ac.id', null, 2022, null, true, null);
 
 insert into public.membership_histories (member_id, organization_period_id, department_id, position_id) values
   -- Periode ACTIVE: pengurus inti tanpa departemen (D24), koordinator, opt-out, dan soft delete.
@@ -42,6 +46,20 @@ insert into public.membership_histories (member_id, organization_period_id, depa
   ('00000000-0000-4000-8000-000000048036', '00000000-0000-4000-8000-000000048022', '00000000-0000-4000-8000-000000048003', '00000000-0000-4000-8000-000000048014'),
   -- Periode UPCOMING belum boleh terlihat.
   ('00000000-0000-4000-8000-000000048035', '00000000-0000-4000-8000-000000048023', '00000000-0000-4000-8000-000000048001', '00000000-0000-4000-8000-000000048013');
+
+-- Penempatan yang diakhiri: tanggal relatif ke hari ini WITA agar tes tidak bergantung tanggal jalan.
+insert into public.membership_histories (member_id, organization_period_id, department_id, position_id, start_date, end_date)
+select v.member_id::uuid, v.period_id::uuid, '00000000-0000-4000-8000-000000048001', '00000000-0000-4000-8000-000000048013',
+  today - 30, today + v.end_offset
+from (select (statement_timestamp() at time zone 'Asia/Makassar')::date as today) as t,
+  (values
+    -- Periode ACTIVE: berakhir kemarin disembunyikan, berakhir hari ini atau nanti tetap tampil.
+    ('00000000-0000-4000-8000-000000048037', '00000000-0000-4000-8000-000000048021', -1),
+    ('00000000-0000-4000-8000-000000048038', '00000000-0000-4000-8000-000000048021', 0),
+    ('00000000-0000-4000-8000-000000048039', '00000000-0000-4000-8000-000000048021', 30),
+    -- Periode ENDED: penempatan yang sudah berakhir tetap tampil sebagai histori.
+    ('00000000-0000-4000-8000-000000048040', '00000000-0000-4000-8000-000000048022', -1)
+  ) as v(member_id, period_id, end_offset);
 
 create function pg_temp.check_public_organization() returns void language plpgsql as $$
 begin
@@ -66,14 +84,17 @@ begin
   -- Hanya public_profile = true dan belum soft delete; field mengikuti input toPublicMember (D02).
   if public.read_public_organization_structure('00000000-0000-4000-8000-000000048021') is distinct from '[
     {"full_name": "Andi Publik", "position_name": "President", "position_level": "CORE", "department_name": null},
-    {"full_name": "Budi Publik", "position_name": "Coordinator", "position_level": "COORDINATOR", "department_name": "Web Development"}
+    {"full_name": "Budi Publik", "position_name": "Coordinator", "position_level": "COORDINATOR", "department_name": "Web Development"},
+    {"full_name": "Hana Hari Ini", "position_name": "Member", "position_level": "MEMBER", "department_name": "Web Development"},
+    {"full_name": "Indra Masa Depan", "position_name": "Member", "position_level": "MEMBER", "department_name": "Web Development"}
   ]'::jsonb then
     raise exception 'struktur periode ACTIVE salah untuk %: %', current_user,
       public.read_public_organization_structure('00000000-0000-4000-8000-000000048021');
   end if;
   if public.read_public_organization_structure('00000000-0000-4000-8000-000000048022') is distinct from '[
     {"full_name": "Fajar Lama", "position_name": "Posisi Lama", "position_level": "MEMBER", "department_name": "Departemen Lama"},
-    {"full_name": "Budi Publik", "position_name": "Member", "position_level": "MEMBER", "department_name": "Public Relations"}
+    {"full_name": "Budi Publik", "position_name": "Member", "position_level": "MEMBER", "department_name": "Public Relations"},
+    {"full_name": "Joko Purna", "position_name": "Member", "position_level": "MEMBER", "department_name": "Web Development"}
   ]'::jsonb then
     raise exception 'struktur periode ENDED salah untuk %: %', current_user,
       public.read_public_organization_structure('00000000-0000-4000-8000-000000048022');
@@ -121,7 +142,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 set local role authenticated;
 select pg_temp.check_public_organization();
 do $$begin
-  if (select count(*) from public.departments) <> 3 or (select count(*) from public.membership_histories) <> 7 then
+  if (select count(*) from public.departments) <> 3 or (select count(*) from public.membership_histories) <> 11 then
     raise exception 'admin aktif harus tetap membaca tabel mentah';
   end if;
 end$$;

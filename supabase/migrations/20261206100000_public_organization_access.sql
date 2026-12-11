@@ -60,7 +60,11 @@ as $$
   where h.organization_period_id = p_period_id
     and o.status in ('ACTIVE', 'ENDED')
     and m.public_profile
-    and m.deleted_at is null;
+    and m.deleted_at is null
+    -- Periode ACTIVE menampilkan pengurus saat ini (tanggal WITA); periode ENDED tetap histori lengkap.
+    and (o.status = 'ENDED'
+      or h.end_date is null
+      or h.end_date >= (statement_timestamp() at time zone 'Asia/Makassar')::date);
 $$;
 
 revoke all on function public.read_public_organization(), public.read_public_organization_structure(uuid)
