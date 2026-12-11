@@ -1,6 +1,6 @@
 -- Migration: Audited organization admin mutations (periods, departments, positions, membership histories)
 -- Issue: #75 (S3-BE-05)
--- Dependency: #74 (20261127100000_position_levels_and_public_profile.sql)
+-- Dependency: #74 (20261128110000_position_levels_and_public_profile.sql)
 -- Keputusan yang diterapkan:
 --   D07 -> Maksimal satu periode organisasi ACTIVE pada satu waktu.
 --   D13 -> Semua mutasi admin melalui fungsi SQL ter-audit dalam satu transaksi.

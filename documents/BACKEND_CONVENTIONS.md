@@ -226,7 +226,7 @@ Berlaku untuk `lib/backend/pages.ts`, `lib/backend/programs.ts`, `lib/backend/se
 
 ## Mutasi admin organisasi #75
 
-Berlaku untuk `lib/backend/organization.ts` dan migration `20261127120000_organization_admin_mutations.sql` (bergantung pada #74). Setiap fungsi TS memanggil `requireAdmin(client)` lebih dulu, memvalidasi input dengan Zod strict, memanggil satu RPC ter-audit (D13), dan mengembalikan `OperationResult<T>` (`{ ok: true, data }` atau `{ ok: false, error }` lewat `databaseError` + `toFailure`).
+Berlaku untuk `lib/backend/organization.ts` dan migration `20261128120000_organization_admin_mutations.sql` (bergantung pada #74). Setiap fungsi TS memanggil `requireAdmin(client)` lebih dulu, memvalidasi input dengan Zod strict, memanggil satu RPC ter-audit (D13), dan mengembalikan `OperationResult<T>` (`{ ok: true, data }` atau `{ ok: false, error }` lewat `databaseError` + `toFailure`).
 
 - **Fungsi TS:**
   - Periode: `createOrganizationPeriod`, `updateOrganizationPeriod`, `activateOrganizationPeriod`, `endOrganizationPeriod`, `deleteOrganizationPeriod`.
