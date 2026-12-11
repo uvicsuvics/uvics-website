@@ -251,6 +251,7 @@ declare
   m_inactive uuid;
   m_deleted uuid;
   d_reg uuid;
+  d_prog uuid;
   p_noop uuid;
   d_noop uuid;
   pos_noop uuid;
@@ -263,6 +264,8 @@ begin
   ) values (
     'Applicant Dept Ref', '10502189001', 'app-dept@example.invalid', '+6281234567890', 'FIK', 'Informatika', 2026, d_reg
   );
+  insert into public.departments (name, slug) values ('Dept Program', 'dept-program') returning id into d_prog;
+  insert into public.programs (name, slug, department_id) values ('Program Dept Ref', 'program-dept-ref', d_prog);
   insert into public.organization_periods (name, start_date, end_date, status, created_at, updated_at)
     values ('2032/2033 Noop', '2032-08-01', '2033-07-31', 'UPCOMING', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')
     returning id into p_noop;
@@ -275,6 +278,7 @@ begin
   perform set_config('test.member_inactive', m_inactive::text, true);
   perform set_config('test.member_deleted', m_deleted::text, true);
   perform set_config('test.dept_reg_ref', d_reg::text, true);
+  perform set_config('test.dept_prog_ref', d_prog::text, true);
   perform set_config('test.period_noop', p_noop::text, true);
   perform set_config('test.dept_noop', d_noop::text, true);
   perform set_config('test.pos_noop', pos_noop::text, true);
@@ -290,6 +294,7 @@ declare
   v_period_active uuid := current_setting('test.period_active')::uuid;
   v_dept_ref uuid := current_setting('test.dept_ref')::uuid;
   v_dept_reg_ref uuid := current_setting('test.dept_reg_ref')::uuid;
+  v_dept_prog_ref uuid := current_setting('test.dept_prog_ref')::uuid;
   v_pos_ref uuid := current_setting('test.pos_ref')::uuid;
   v_member_active uuid := current_setting('test.member_active')::uuid;
   v_member_inactive uuid := current_setting('test.member_inactive')::uuid;
@@ -539,6 +544,13 @@ begin
   perform pg_temp.expect_error(
     format('select public.admin_delete_department(%L)', v_dept_reg_ref),
     'P0001', 'TEST I delete department referenced by registration');
+  perform pg_temp.expect_error(
+    format('select public.admin_delete_department(%L)', v_dept_prog_ref),
+    'P0001', 'TEST I delete department referenced by program');
+  if not exists (select 1 from public.departments where id = v_dept_prog_ref)
+    or exists (select 1 from public.audit_logs where action = 'DEPARTMENT_DELETED' and entity_id = v_dept_prog_ref) then
+    raise exception 'TEST I rejected program-referenced department delete removed row or wrote audit';
+  end if;
   res := public.admin_update_department(v_dept_ref, '{"active":false}'::jsonb);
   if (res->>'active')::boolean <> false then
     raise exception 'TEST I deactivate referenced department failed';

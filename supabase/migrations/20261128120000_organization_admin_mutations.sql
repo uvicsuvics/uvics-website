@@ -618,6 +618,11 @@ begin
   ) then
     raise exception 'Departemen masih digunakan oleh data pendaftaran; nonaktifkan sebagai gantinya';
   end if;
+  if exists (
+    select 1 from public.programs where department_id = p_id
+  ) then
+    raise exception 'Departemen masih digunakan oleh program; nonaktifkan sebagai gantinya';
+  end if;
 
   delete from public.departments where id = p_id;
 
