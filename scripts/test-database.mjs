@@ -110,6 +110,7 @@ try {
     "tests/db/membership.sql",
     "tests/db/registration-conversion.sql",
     "tests/db/content.sql",
+    "tests/db/news-events.sql",
     "tests/db/cms.sql",
     "tests/db/security.sql", // sebelum seeder: asersi jumlah baris absolut
     "tests/db/registration.sql",

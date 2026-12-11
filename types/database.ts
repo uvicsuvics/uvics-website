@@ -298,6 +298,57 @@ export type Database = {
         };
         Relationships: [];
       };
+      events: {
+        Row: {
+          created_at: string;
+          description: string;
+          end_at: string | null;
+          featured: boolean;
+          id: string;
+          location: string | null;
+          poster: string | null;
+          publication_status: Database["public"]["Enums"]["content_status"];
+          registration_url: string | null;
+          slug: string;
+          start_at: string;
+          status: Database["public"]["Enums"]["event_status"];
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string;
+          end_at?: string | null;
+          featured?: boolean;
+          id?: string;
+          location?: string | null;
+          poster?: string | null;
+          publication_status?: Database["public"]["Enums"]["content_status"];
+          registration_url?: string | null;
+          slug: string;
+          start_at: string;
+          status?: Database["public"]["Enums"]["event_status"];
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string;
+          end_at?: string | null;
+          featured?: boolean;
+          id?: string;
+          location?: string | null;
+          poster?: string | null;
+          publication_status?: Database["public"]["Enums"]["content_status"];
+          registration_url?: string | null;
+          slug?: string;
+          start_at?: string;
+          status?: Database["public"]["Enums"]["event_status"];
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       members: {
         Row: {
           batch: number | null;
@@ -533,6 +584,51 @@ export type Database = {
           id?: string;
           level?: string;
           name?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      posts: {
+        Row: {
+          author: string | null;
+          category: string | null;
+          content: string;
+          created_at: string;
+          excerpt: string;
+          id: string;
+          published_at: string | null;
+          slug: string;
+          status: Database["public"]["Enums"]["content_status"];
+          thumbnail: string | null;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          author?: string | null;
+          category?: string | null;
+          content?: string;
+          created_at?: string;
+          excerpt?: string;
+          id?: string;
+          published_at?: string | null;
+          slug: string;
+          status?: Database["public"]["Enums"]["content_status"];
+          thumbnail?: string | null;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          author?: string | null;
+          category?: string | null;
+          content?: string;
+          created_at?: string;
+          excerpt?: string;
+          id?: string;
+          published_at?: string | null;
+          slug?: string;
+          status?: Database["public"]["Enums"]["content_status"];
+          thumbnail?: string | null;
+          title?: string;
           updated_at?: string;
         };
         Relationships: [];
@@ -885,7 +981,9 @@ export type Database = {
         };
         Returns: Json;
       };
+      archive_event: { Args: { p_id: string }; Returns: Json };
       archive_page: { Args: { p_id: string }; Returns: Json };
+      archive_post: { Args: { p_id: string }; Returns: Json };
       archive_program: { Args: { p_id: string }; Returns: Json };
       begin_media_publication: {
         Args: {
@@ -931,7 +1029,9 @@ export type Database = {
         };
         Returns: Json;
       };
+      create_event: { Args: { p_values: Json }; Returns: Json };
       create_page: { Args: { p_values: Json }; Returns: Json };
+      create_post: { Args: { p_values: Json }; Returns: Json };
       create_program: { Args: { p_values: Json }; Returns: Json };
       create_project: {
         Args: {
@@ -1005,7 +1105,9 @@ export type Database = {
         };
         Returns: undefined;
       };
+      publish_event: { Args: { p_id: string }; Returns: Json };
       publish_page: { Args: { p_id: string }; Returns: undefined };
+      publish_post: { Args: { p_id: string }; Returns: Json };
       publish_program: { Args: { p_id: string }; Returns: undefined };
       publish_project: {
         Args: {
@@ -1056,7 +1158,9 @@ export type Database = {
         };
         Returns: Json;
       };
+      update_event: { Args: { p_changes: Json; p_id: string }; Returns: Json };
       update_page: { Args: { p_changes: Json; p_id: string }; Returns: Json };
+      update_post: { Args: { p_changes: Json; p_id: string }; Returns: Json };
       update_program: { Args: { p_changes: Json; p_id: string }; Returns: Json };
       update_project: {
         Args: {
@@ -1072,6 +1176,7 @@ export type Database = {
         "UPCOMING" | "OPEN" | "CLOSED" | "ONGOING" | "FINISHED";
       content_level: "INTERNAL" | "REGIONAL" | "NASIONAL" | "INTERNASIONAL";
       content_status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+      event_status: "UPCOMING" | "ONGOING" | "FINISHED" | "CANCELLED";
       project_status: "PLANNED" | "ONGOING" | "COMPLETED" | "ARCHIVED";
     };
     CompositeTypes: {
@@ -1203,6 +1308,7 @@ export const Constants = {
       competition_status: ["UPCOMING", "OPEN", "CLOSED", "ONGOING", "FINISHED"],
       content_level: ["INTERNAL", "REGIONAL", "NASIONAL", "INTERNASIONAL"],
       content_status: ["DRAFT", "PUBLISHED", "ARCHIVED"],
+      event_status: ["UPCOMING", "ONGOING", "FINISHED", "CANCELLED"],
       project_status: ["PLANNED", "ONGOING", "COMPLETED", "ARCHIVED"],
     },
   },
