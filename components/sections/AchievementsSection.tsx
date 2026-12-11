@@ -20,6 +20,7 @@ import { formatDate, getYear } from "@/lib/format/date";
 import { CONTENT_LEVEL_LABELS } from "@/lib/format/labels";
 import type { RankTier } from "@/components/portfolio/portfolioLabels";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
 import type { AchievementWithRelations } from "@/types/portfolio";
 
 interface AchievementsSectionProps {
@@ -113,7 +114,30 @@ export function AchievementsSection({ achievements }: AchievementsSectionProps) 
         </div>
       </div>
 
-      {/* Linimasa Vertikal */}
+      {/* Linimasa Vertikal atau Empty State */}
+      {filteredItems.length === 0 ? (
+        <div className="py-8">
+          <EmptyState
+            title={
+              selectedYear === "all"
+                ? "Belum Ada Catatan Prestasi"
+                : `Prestasi Tahun ${selectedYear}`
+            }
+            message={
+              selectedYear === "all"
+                ? "Belum ada catatan torehan prestasi yang dipublikasikan saat ini."
+                : `Belum ada catatan prestasi yang tercatat untuk filter tahun ${selectedYear}.`
+            }
+            action={
+              selectedYear !== "all" ? (
+                <Button variant="outline" size="sm" onClick={() => setSelectedYear("all")}>
+                  Tampilkan Semua Tahun
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : (
       <div className="relative pl-6 md:pl-10 border-l-2 border-primary/20 space-y-8">
         {filteredItems.map((item, idx) => (
           <motion.div
@@ -136,7 +160,7 @@ export function AchievementsSection({ achievements }: AchievementsSectionProps) 
             />
 
             {/* Kartu Milestone */}
-            <div className="rounded-2xl bg-white border border-gray-200 p-6 md:p-8 shadow-xs hover:shadow-md hover:border-primary/40 transition-all duration-300">
+            <div className="rounded-xl bg-white border border-gray-200 p-6 md:p-8 shadow-xs hover:shadow-md hover:border-primary/40 transition-all duration-300">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 {/* Info Utama Prestasi (8 Kolom) */}
                 <div className="lg:col-span-8 space-y-4">
@@ -197,9 +221,9 @@ export function AchievementsSection({ achievements }: AchievementsSectionProps) 
                     />
                   ) : null}
                   <div className="absolute inset-0 bg-gradient-to-t from-gray-950/60 via-transparent to-transparent" />
-                  <div className="absolute bottom-3 left-3 right-3 text-white text-[11px] font-semibold flex items-center justify-between">
+                  <div className="absolute bottom-3 left-3 right-3 text-white text-xs font-semibold flex items-center justify-between">
                     <span className="truncate">{item.memberNames}</span>
-                    <span className="font-mono text-secondary">
+                    <span className="font-bold text-secondary text-xs">
                       {item.year}
                     </span>
                   </div>
@@ -209,6 +233,7 @@ export function AchievementsSection({ achievements }: AchievementsSectionProps) 
           </motion.div>
         ))}
       </div>
+      )}
 
       {/* CTA Bawah */}
       <div className="mt-14 text-center">

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { Constants, type Database } from "@/types/database";
-import { contentStatusSchema, httpUrlSchema } from "./cms";
+import { httpUrlSchema } from "./cms";
 import { AppError, databaseError } from "./errors";
 import { calendarDateSchema, paginationMeta, paginationSchema, slugSchema } from "./validation";
 
@@ -10,8 +10,8 @@ type Client = SupabaseClient<Database>;
 export const competitionStatusSchema = z.enum(Constants.public.Enums.competition_status);
 export const projectStatusSchema = z.enum(Constants.public.Enums.project_status);
 export const levelSchema = z.enum(Constants.public.Enums.content_level);
-// Referensi media, bukan URL; bentuk final ditetapkan alur upload #28/#29.
-const mediaSchema = z.string().trim().max(500).nullable().optional();
+// Referensi media = ID upload intent (UUID) dari alur upload; divalidasi ulang di RPC SQL.
+const mediaSchema = z.uuid().nullable().optional();
 
 export const competitionSchema = z
   .object({
@@ -29,7 +29,6 @@ export const competitionSchema = z
     team_size: z.string().trim().max(100).nullable().optional(),
     eligibility: z.string().trim().max(2000).nullable().optional(),
     status: competitionStatusSchema.default("UPCOMING"),
-    publication_status: contentStatusSchema.default("DRAFT"),
     featured: z.boolean().default(false),
   })
   .refine((v) => !v.registration_deadline || !v.competition_date || v.registration_deadline <= v.competition_date, {
@@ -47,13 +46,12 @@ export const achievementSchema = z.object({
   achievement_date: calendarDateSchema,
   description: z.string().trim().max(20000).default(""),
   cover_image: mediaSchema,
-  publication_status: contentStatusSchema.default("DRAFT"),
 });
 
 // U18: sertifikat adalah media privat, disimpan terpisah dari achievement publik.
 export const achievementCertificateSchema = z.object({
   achievement_id: z.string().uuid(),
-  certificate_file: z.string().trim().min(1).max(500),
+  certificate_file: z.uuid(),
 });
 
 export const projectSchema = z
@@ -68,7 +66,6 @@ export const projectSchema = z
     start_date: calendarDateSchema.nullable().optional(),
     end_date: calendarDateSchema.nullable().optional(),
     status: projectStatusSchema.default("PLANNED"),
-    publication_status: contentStatusSchema.default("DRAFT"),
     featured: z.boolean().default(false),
   })
   .refine((v) => !v.start_date || !v.end_date || v.start_date <= v.end_date, {

@@ -23,12 +23,12 @@ export function DashboardEmptyState({
         className
       )}
     >
-      <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full border border-gray-200/70 bg-gray-50 text-gray-400">
+      <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full border border-admin-line/70 bg-admin-sunken text-admin-ink-subtle">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </div>
-      <p className="text-xs sm:text-sm font-medium text-gray-700">{title}</p>
+      <p className="text-xs sm:text-sm font-medium text-admin-ink-soft">{title}</p>
       {description && (
-        <p className="mt-0.5 max-w-xs text-xs leading-relaxed text-gray-400">
+        <p className="mt-0.5 max-w-xs text-xs leading-relaxed text-admin-ink-subtle">
           {description}
         </p>
       )}
