@@ -28,7 +28,7 @@ where status in ('SUBMITTED', 'UNDER_REVIEW') or (status = 'ACCEPTED' and conver
 group by nim having count(*) > 1;
 ```
 
-Preflight #74 sebelum `db:migrate` hosted, read-only. Pastikan tidak ada baris `public.positions` dengan `level` di luar daftar pemetaan migration `20261127100000` (harus nol baris), dan tinjau baris `public.members` lama yang masih bernilai `public_profile = true` untuk keputusan PM sebelum diterapkan ke hosted (migration #74 hanya mengubah default kolom menjadi `false`):
+Preflight #74 sebelum `db:migrate` hosted, read-only. Pastikan tidak ada baris `public.positions` dengan `level` di luar daftar pemetaan migration `20261128110000` (harus nol baris), dan tinjau baris `public.members` lama yang masih bernilai `public_profile = true` untuk keputusan PM sebelum diterapkan ke hosted (migration #74 hanya mengubah default kolom menjadi `false`):
 
 ```sql
 select id, name, level
