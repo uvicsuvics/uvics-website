@@ -2,12 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import type { Database } from "@/types/database";
-import {
-  AppError,
-  databaseError,
-  toFailure,
-  type OperationResult,
-} from "./errors";
+import { AppError, databaseError } from "./errors";
 import { calendarDateSchema, datetimeSchema, slugSchema } from "./validation";
 
 type Client = SupabaseClient<Database>;
@@ -355,101 +350,83 @@ function handleRpcError(
   databaseError(error);
 }
 
-async function runAdminMutation<T>(
-  client: Client,
-  fn: () => Promise<T>,
-): Promise<OperationResult<T>> {
-  try {
-    await requireAdmin(client);
-    const data = await fn();
-    return { ok: true, data };
-  } catch (error) {
-    return toFailure(error);
-  }
-}
-
 // ============================================================
 // Organization Period Admin Mutations (#75)
 // ============================================================
 
 /** Membuat periode organisasi baru berstatus UPCOMING lewat RPC ter-audit (D13). */
-export function createOrganizationPeriod(
+export async function createOrganizationPeriod(
   client: Client,
   input: unknown,
-): Promise<OperationResult<AdminOrganizationPeriodDto>> {
-  return runAdminMutation(client, async () => {
-    const parsed = parseInput(createOrganizationPeriodInputSchema, input);
-    const { data, error } = await client.rpc("admin_create_organization_period", {
-      p_values: parsed,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(adminOrganizationPeriodDto, data);
+): Promise<AdminOrganizationPeriodDto> {
+  await requireAdmin(client);
+  const parsed = parseInput(createOrganizationPeriodInputSchema, input);
+  const { data, error } = await client.rpc("admin_create_organization_period", {
+    p_values: parsed,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(adminOrganizationPeriodDto, data);
 }
 
 /** Memperbarui nama atau rentang tanggal periode organisasi lewat RPC ter-audit (D13). */
-export function updateOrganizationPeriod(
+export async function updateOrganizationPeriod(
   client: Client,
   id: string,
   input: unknown,
-): Promise<OperationResult<AdminOrganizationPeriodDto>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const parsed = stripUndefined(
-      parseInput(updateOrganizationPeriodInputSchema, input),
-    );
-    const { data, error } = await client.rpc("admin_update_organization_period", {
-      p_id: id,
-      p_changes: parsed,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(adminOrganizationPeriodDto, data);
+): Promise<AdminOrganizationPeriodDto> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const parsed = stripUndefined(
+    parseInput(updateOrganizationPeriodInputSchema, input),
+  );
+  const { data, error } = await client.rpc("admin_update_organization_period", {
+    p_id: id,
+    p_changes: parsed,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(adminOrganizationPeriodDto, data);
 }
 
 /** Mengaktifkan periode organisasi UPCOMING; menolak jika sudah ada periode ACTIVE (D07, D13). */
-export function activateOrganizationPeriod(
+export async function activateOrganizationPeriod(
   client: Client,
   id: string,
-): Promise<OperationResult<AdminOrganizationPeriodDto>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const { data, error } = await client.rpc("admin_activate_organization_period", {
-      p_id: id,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(adminOrganizationPeriodDto, data);
+): Promise<AdminOrganizationPeriodDto> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const { data, error } = await client.rpc("admin_activate_organization_period", {
+    p_id: id,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(adminOrganizationPeriodDto, data);
 }
 
 /** Mengakhiri periode organisasi ACTIVE menjadi ENDED tanpa menghapus histori (D13, D14). */
-export function endOrganizationPeriod(
+export async function endOrganizationPeriod(
   client: Client,
   id: string,
-): Promise<OperationResult<AdminOrganizationPeriodDto>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const { data, error } = await client.rpc("admin_end_organization_period", {
-      p_id: id,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(adminOrganizationPeriodDto, data);
+): Promise<AdminOrganizationPeriodDto> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const { data, error } = await client.rpc("admin_end_organization_period", {
+    p_id: id,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(adminOrganizationPeriodDto, data);
 }
 
 /** Menghapus periode organisasi yang tidak aktif dan tidak direferensikan histori (D14). */
-export function deleteOrganizationPeriod(
+export async function deleteOrganizationPeriod(
   client: Client,
   id: string,
-): Promise<OperationResult<DeleteOrganizationEntityResult>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const { data, error } = await client.rpc("admin_delete_organization_period", {
-      p_id: id,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(deleteOrganizationEntityDto, data);
+): Promise<DeleteOrganizationEntityResult> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const { data, error } = await client.rpc("admin_delete_organization_period", {
+    p_id: id,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(deleteOrganizationEntityDto, data);
 }
 
 // ============================================================
@@ -457,64 +434,61 @@ export function deleteOrganizationPeriod(
 // ============================================================
 
 /** Membuat departemen baru lewat RPC ter-audit (D13). */
-export function createDepartment(
+export async function createDepartment(
   client: Client,
   input: unknown,
-): Promise<OperationResult<AdminDepartmentDto>> {
-  return runAdminMutation(client, async () => {
-    const parsed = stripUndefined(
-      parseInput(createDepartmentInputSchema, input),
-    );
-    const { data, error } = await client.rpc("admin_create_department", {
-      p_values: parsed,
-    });
-    if (error) handleRpcError(error, { slugUnique: true });
-    return parseOutput(adminDepartmentDto, data);
+): Promise<AdminDepartmentDto> {
+  await requireAdmin(client);
+  const parsed = stripUndefined(
+    parseInput(createDepartmentInputSchema, input),
+  );
+  const { data, error } = await client.rpc("admin_create_department", {
+    p_values: parsed,
   });
+  if (error) handleRpcError(error, { slugUnique: true });
+  return parseOutput(adminDepartmentDto, data);
 }
 
 /** Memperbarui departemen (nama, slug, deskripsi, display_order, status aktif) lewat RPC ter-audit (D13). */
-export function updateDepartment(
+export async function updateDepartment(
   client: Client,
   id: string,
   input: unknown,
-): Promise<OperationResult<AdminDepartmentDto>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const parsed = stripUndefined(
-      parseInput(updateDepartmentInputSchema, input),
-    );
-    const { data, error } = await client.rpc("admin_update_department", {
-      p_id: id,
-      p_changes: parsed,
-    });
-    if (error) handleRpcError(error, { slugUnique: true });
-    return parseOutput(adminDepartmentDto, data);
+): Promise<AdminDepartmentDto> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const parsed = stripUndefined(
+    parseInput(updateDepartmentInputSchema, input),
+  );
+  const { data, error } = await client.rpc("admin_update_department", {
+    p_id: id,
+    p_changes: parsed,
   });
+  if (error) handleRpcError(error, { slugUnique: true });
+  return parseOutput(adminDepartmentDto, data);
 }
 
 /** Mengaktifkan atau menonaktifkan departemen lewat RPC ter-audit (D13, D14). */
-export function setDepartmentActive(
+export async function setDepartmentActive(
   client: Client,
   id: string,
   active: boolean,
-): Promise<OperationResult<AdminDepartmentDto>> {
+): Promise<AdminDepartmentDto> {
   return updateDepartment(client, id, { active });
 }
 
 /** Menghapus departemen yang tidak direferensikan histori atau pendaftaran (D14). */
-export function deleteDepartment(
+export async function deleteDepartment(
   client: Client,
   id: string,
-): Promise<OperationResult<DeleteOrganizationEntityResult>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const { data, error } = await client.rpc("admin_delete_department", {
-      p_id: id,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(deleteOrganizationEntityDto, data);
+): Promise<DeleteOrganizationEntityResult> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const { data, error } = await client.rpc("admin_delete_department", {
+    p_id: id,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(deleteOrganizationEntityDto, data);
 }
 
 // ============================================================
@@ -522,60 +496,57 @@ export function deleteDepartment(
 // ============================================================
 
 /** Membuat posisi baru dengan level kanonis D29 lewat RPC ter-audit (D13). */
-export function createPosition(
+export async function createPosition(
   client: Client,
   input: unknown,
-): Promise<OperationResult<AdminPositionDto>> {
-  return runAdminMutation(client, async () => {
-    const parsed = stripUndefined(parseInput(createPositionInputSchema, input));
-    const { data, error } = await client.rpc("admin_create_position", {
-      p_values: parsed,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(adminPositionDto, data);
+): Promise<AdminPositionDto> {
+  await requireAdmin(client);
+  const parsed = stripUndefined(parseInput(createPositionInputSchema, input));
+  const { data, error } = await client.rpc("admin_create_position", {
+    p_values: parsed,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(adminPositionDto, data);
 }
 
 /** Memperbarui posisi (nama, deskripsi, level D29, display_order, status aktif) lewat RPC ter-audit (D13). */
-export function updatePosition(
+export async function updatePosition(
   client: Client,
   id: string,
   input: unknown,
-): Promise<OperationResult<AdminPositionDto>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const parsed = stripUndefined(parseInput(updatePositionInputSchema, input));
-    const { data, error } = await client.rpc("admin_update_position", {
-      p_id: id,
-      p_changes: parsed,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(adminPositionDto, data);
+): Promise<AdminPositionDto> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const parsed = stripUndefined(parseInput(updatePositionInputSchema, input));
+  const { data, error } = await client.rpc("admin_update_position", {
+    p_id: id,
+    p_changes: parsed,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(adminPositionDto, data);
 }
 
 /** Mengaktifkan atau menonaktifkan posisi lewat RPC ter-audit (D13, D14). */
-export function setPositionActive(
+export async function setPositionActive(
   client: Client,
   id: string,
   active: boolean,
-): Promise<OperationResult<AdminPositionDto>> {
+): Promise<AdminPositionDto> {
   return updatePosition(client, id, { active });
 }
 
 /** Menghapus posisi yang tidak direferensikan histori keanggotaan (D14). */
-export function deletePosition(
+export async function deletePosition(
   client: Client,
   id: string,
-): Promise<OperationResult<DeleteOrganizationEntityResult>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const { data, error } = await client.rpc("admin_delete_position", {
-      p_id: id,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(deleteOrganizationEntityDto, data);
+): Promise<DeleteOrganizationEntityResult> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const { data, error } = await client.rpc("admin_delete_position", {
+    p_id: id,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(deleteOrganizationEntityDto, data);
 }
 
 // ============================================================
@@ -583,43 +554,41 @@ export function deletePosition(
 // ============================================================
 
 /** Menempatkan member aktif pada periode, departemen (wajib untuk non-inti D24), dan posisi lewat RPC ter-audit (D13). */
-export function assignMembershipHistory(
+export async function assignMembershipHistory(
   client: Client,
   input: unknown,
-): Promise<OperationResult<AdminMembershipHistoryDto>> {
-  return runAdminMutation(client, async () => {
-    const parsed = stripUndefined(
-      parseInput(assignMembershipHistoryInputSchema, input),
-    );
-    const { data, error } = await client.rpc("admin_assign_membership_history", {
-      p_values: parsed,
-    });
-    if (error) handleRpcError(error);
-    return parseOutput(adminMembershipHistoryDto, data);
+): Promise<AdminMembershipHistoryDto> {
+  await requireAdmin(client);
+  const parsed = stripUndefined(
+    parseInput(assignMembershipHistoryInputSchema, input),
+  );
+  const { data, error } = await client.rpc("admin_assign_membership_history", {
+    p_values: parsed,
   });
+  if (error) handleRpcError(error);
+  return parseOutput(adminMembershipHistoryDto, data);
 }
 
 /** Mengakhiri penempatan member dengan mengisi end_date (dan catatan opsional) lewat RPC ter-audit (D13, D14). */
-export function endMembershipHistory(
+export async function endMembershipHistory(
   client: Client,
   id: string,
   input: unknown,
-): Promise<OperationResult<AdminMembershipHistoryDto>> {
-  return runAdminMutation(client, async () => {
-    assertUuid(id);
-    const parsed = parseInput(endMembershipHistoryInputSchema, input);
-    const rpcArgs: { p_id: string; p_end_date: string; p_notes?: string } = {
-      p_id: id,
-      p_end_date: parsed.end_date,
-    };
-    if (parsed.notes !== undefined) {
-      rpcArgs.p_notes = parsed.notes ?? "";
-    }
-    const { data, error } = await client.rpc(
-      "admin_end_membership_history",
-      rpcArgs,
-    );
-    if (error) handleRpcError(error);
-    return parseOutput(adminMembershipHistoryDto, data);
-  });
+): Promise<AdminMembershipHistoryDto> {
+  await requireAdmin(client);
+  assertUuid(id);
+  const parsed = parseInput(endMembershipHistoryInputSchema, input);
+  const rpcArgs: { p_id: string; p_end_date: string; p_notes?: string } = {
+    p_id: id,
+    p_end_date: parsed.end_date,
+  };
+  if (parsed.notes !== undefined) {
+    rpcArgs.p_notes = parsed.notes ?? "";
+  }
+  const { data, error } = await client.rpc(
+    "admin_end_membership_history",
+    rpcArgs,
+  );
+  if (error) handleRpcError(error);
+  return parseOutput(adminMembershipHistoryDto, data);
 }

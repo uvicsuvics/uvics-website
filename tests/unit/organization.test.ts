@@ -5,7 +5,7 @@ import type { Database } from "@/types/database";
 const { requireAdmin } = vi.hoisted(() => ({ requireAdmin: vi.fn() }));
 vi.mock("@/lib/auth/admin", () => ({ requireAdmin }));
 
-import { AppError } from "@/lib/backend/errors";
+import { AppError, toFailure } from "@/lib/backend/errors";
 import {
   POSITION_LEVELS,
   activateOrganizationPeriod,
@@ -447,7 +447,7 @@ describe("Organization domain schemas", () => {
 
 describe("Organization admin mutations (#75)", () => {
   describe("authorization guard", () => {
-    it("calls requireAdmin first and returns OperationResult failure without calling RPC when denied", async () => {
+    it("calls requireAdmin first and throws FORBIDDEN without calling RPC when denied", async () => {
       const { client, rpc } = fakeClient();
       const calls = [
         () => createOrganizationPeriod(client, { name: "2026/2027", start_date: "2026-08-01", end_date: "2027-07-31" }),
@@ -476,10 +476,9 @@ describe("Organization admin mutations (#75)", () => {
 
       for (const invoke of calls) {
         requireAdmin.mockRejectedValueOnce(new AppError("FORBIDDEN"));
-        const res = await invoke();
-        expect(res).toEqual({
-          ok: false,
-          error: { code: "FORBIDDEN", message: "Akses tidak diizinkan." },
+        await expect(invoke()).rejects.toMatchObject({
+          code: "FORBIDDEN",
+          message: "Akses tidak diizinkan.",
         });
       }
       expect(rpc).not.toHaveBeenCalled();
@@ -503,39 +502,36 @@ describe("Organization admin mutations (#75)", () => {
           end_date: "2027-07-31",
         },
       });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        expect(res.data).not.toHaveProperty("extra");
-        expect(res.data.created_at).toBe("2026-11-27T02:00:00.123Z");
-        expect(res.data.updated_at).toBe("2026-11-27T02:00:00.000Z");
-      }
+      expect(res).not.toHaveProperty("extra");
+      expect(res.created_at).toBe("2026-11-27T02:00:00.123Z");
+      expect(res.updated_at).toBe("2026-11-27T02:00:00.000Z");
     });
 
     it("rejects end_date < start_date before RPC and maps DB 23514 on partial update", async () => {
       const { client, rpc } = fakeClient();
-      const badCreate = await createOrganizationPeriod(client, {
-        name: "2026/2027",
-        start_date: "2027-08-01",
-        end_date: "2026-07-31",
+      await expect(
+        createOrganizationPeriod(client, {
+          name: "2026/2027",
+          start_date: "2027-08-01",
+          end_date: "2026-07-31",
+        }),
+      ).rejects.toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: { fieldErrors: { end_date: expect.any(Array) } },
       });
-      expect(badCreate.ok).toBe(false);
-      if (!badCreate.ok) {
-        expect(badCreate.error.code).toBe("VALIDATION_ERROR");
-        expect(badCreate.error.field_errors?.end_date).toBeDefined();
-      }
       expect(rpc).not.toHaveBeenCalled();
 
       const { client: dbFailClient } = fakeClient(
         fail("23514", "end_date harus setelah atau sama dengan start_date"),
       );
-      const badPartial = await updateOrganizationPeriod(dbFailClient, PERIOD_ID, {
-        end_date: "2026-01-01",
+      await expect(
+        updateOrganizationPeriod(dbFailClient, PERIOD_ID, {
+          end_date: "2026-01-01",
+        }),
+      ).rejects.toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: { fieldErrors: { end_date: expect.any(Array) } },
       });
-      expect(badPartial.ok).toBe(false);
-      if (!badPartial.ok) {
-        expect(badPartial.error.code).toBe("VALIDATION_ERROR");
-        expect(badPartial.error.field_errors?.end_date).toBeDefined();
-      }
     });
 
     it("updates, activates, ends, and deletes a period with error mapping", async () => {
@@ -545,7 +541,7 @@ describe("Organization admin mutations (#75)", () => {
       const upd = await updateOrganizationPeriod(updClient, PERIOD_ID, {
         name: "2026/2027 Rev",
       });
-      expect(upd.ok).toBe(true);
+      expect(upd.name).toBe("2026/2027 Rev");
       expect(updRpc).toHaveBeenCalledWith("admin_update_organization_period", {
         p_id: PERIOD_ID,
         p_changes: { name: "2026/2027 Rev" },
@@ -555,7 +551,7 @@ describe("Organization admin mutations (#75)", () => {
         ok({ ...periodRow, status: "ACTIVE" }),
       );
       const act = await activateOrganizationPeriod(actClient, PERIOD_ID);
-      expect(act.ok).toBe(true);
+      expect(act.status).toBe("ACTIVE");
       expect(actRpc).toHaveBeenCalledWith("admin_activate_organization_period", {
         p_id: PERIOD_ID,
       });
@@ -563,14 +559,15 @@ describe("Organization admin mutations (#75)", () => {
       const { client: conflictClient } = fakeClient(
         fail("P0001", "Sudah ada periode organisasi yang aktif"),
       );
-      const conflict = await activateOrganizationPeriod(conflictClient, PERIOD_ID);
-      expect(conflict).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+      await expect(
+        activateOrganizationPeriod(conflictClient, PERIOD_ID),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
 
       const { client: endClient, rpc: endRpc } = fakeClient(
         ok({ ...periodRow, status: "ENDED" }),
       );
       const ended = await endOrganizationPeriod(endClient, PERIOD_ID);
-      expect(ended.ok).toBe(true);
+      expect(ended.status).toBe("ENDED");
       expect(endRpc).toHaveBeenCalledWith("admin_end_organization_period", {
         p_id: PERIOD_ID,
       });
@@ -579,34 +576,31 @@ describe("Organization admin mutations (#75)", () => {
         ok({ id: PERIOD_ID, deleted: true }),
       );
       const deleted = await deleteOrganizationPeriod(delClient, PERIOD_ID);
-      expect(deleted).toEqual({ ok: true, data: { id: PERIOD_ID, deleted: true } });
+      expect(deleted).toEqual({ id: PERIOD_ID, deleted: true });
       expect(delRpc).toHaveBeenCalledWith("admin_delete_organization_period", {
         p_id: PERIOD_ID,
       });
 
       const { client: guardClient } = fakeClient(fail("23001"));
-      const guarded = await deleteOrganizationPeriod(guardClient, PERIOD_ID);
-      expect(guarded).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+      await expect(
+        deleteOrganizationPeriod(guardClient, PERIOD_ID),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
     });
 
     it("rejects malformed UUID id as NOT_FOUND without calling RPC", async () => {
       const { client, rpc } = fakeClient();
-      expect(await updateOrganizationPeriod(client, "bad-id", { name: "X" })).toMatchObject({
-        ok: false,
-        error: { code: "NOT_FOUND" },
-      });
-      expect(await activateOrganizationPeriod(client, "bad-id")).toMatchObject({
-        ok: false,
-        error: { code: "NOT_FOUND" },
-      });
-      expect(await endOrganizationPeriod(client, "bad-id")).toMatchObject({
-        ok: false,
-        error: { code: "NOT_FOUND" },
-      });
-      expect(await deleteOrganizationPeriod(client, "bad-id")).toMatchObject({
-        ok: false,
-        error: { code: "NOT_FOUND" },
-      });
+      await expect(
+        updateOrganizationPeriod(client, "bad-id", { name: "X" }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(
+        activateOrganizationPeriod(client, "bad-id"),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(
+        endOrganizationPeriod(client, "bad-id"),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(
+        deleteOrganizationPeriod(client, "bad-id"),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
       expect(rpc).not.toHaveBeenCalled();
     });
   });
@@ -619,7 +613,7 @@ describe("Organization admin mutations (#75)", () => {
         slug: "web-development",
         display_order: 3,
       });
-      expect(created.ok).toBe(true);
+      expect(created.id).toBe(DEPT_ID);
       expect(cRpc).toHaveBeenCalledWith("admin_create_department", {
         p_values: {
           name: "Web Development",
@@ -633,7 +627,7 @@ describe("Organization admin mutations (#75)", () => {
         ok({ ...departmentRow, display_order: 10 }),
       );
       const updated = await updateDepartment(uClient, DEPT_ID, { display_order: 10 });
-      expect(updated.ok).toBe(true);
+      expect(updated.display_order).toBe(10);
       expect(uRpc).toHaveBeenCalledWith("admin_update_department", {
         p_id: DEPT_ID,
         p_changes: { display_order: 10 },
@@ -643,7 +637,7 @@ describe("Organization admin mutations (#75)", () => {
         ok({ ...departmentRow, active: false }),
       );
       const toggled = await setDepartmentActive(tClient, DEPT_ID, false);
-      expect(toggled.ok).toBe(true);
+      expect(toggled.active).toBe(false);
       expect(tRpc).toHaveBeenCalledWith("admin_update_department", {
         p_id: DEPT_ID,
         p_changes: { active: false },
@@ -653,37 +647,36 @@ describe("Organization admin mutations (#75)", () => {
         ok({ id: DEPT_ID, deleted: true }),
       );
       const deleted = await deleteDepartment(dClient, DEPT_ID);
-      expect(deleted).toEqual({ ok: true, data: { id: DEPT_ID, deleted: true } });
+      expect(deleted).toEqual({ id: DEPT_ID, deleted: true });
       expect(dRpc).toHaveBeenCalledWith("admin_delete_department", { p_id: DEPT_ID });
     });
 
     it("maps duplicate department slug (23505) to CONFLICT with slug field_errors", async () => {
-      const dupCreate = await createDepartment(fakeClient(fail("23505")).client, {
-        name: "Web Dev",
-        slug: "web-dev",
-      });
-      expect(dupCreate).toMatchObject({
-        ok: false,
-        error: { code: "CONFLICT", field_errors: { slug: ["Slug sudah dipakai."] } },
+      await expect(
+        createDepartment(fakeClient(fail("23505")).client, {
+          name: "Web Dev",
+          slug: "web-dev",
+        }),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        details: { fieldErrors: { slug: ["Slug sudah dipakai."] } },
       });
 
-      const dupUpdate = await updateDepartment(fakeClient(fail("23505")).client, DEPT_ID, {
-        slug: "web-dev",
-      });
-      expect(dupUpdate).toMatchObject({
-        ok: false,
-        error: { code: "CONFLICT", field_errors: { slug: ["Slug sudah dipakai."] } },
+      await expect(
+        updateDepartment(fakeClient(fail("23505")).client, DEPT_ID, {
+          slug: "web-dev",
+        }),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        details: { fieldErrors: { slug: ["Slug sudah dipakai."] } },
       });
     });
 
     it("rejects non-boolean active in setDepartmentActive before RPC", async () => {
       const { client, rpc } = fakeClient();
-      const res = await setDepartmentActive(
-        client,
-        DEPT_ID,
-        "false" as unknown as boolean,
-      );
-      expect(res).toMatchObject({ ok: false, error: { code: "VALIDATION_ERROR" } });
+      await expect(
+        setDepartmentActive(client, DEPT_ID, "false" as unknown as boolean),
+      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
       expect(rpc).not.toHaveBeenCalled();
     });
   });
@@ -696,7 +689,7 @@ describe("Organization admin mutations (#75)", () => {
         level: "COORDINATOR",
         display_order: 6,
       });
-      expect(created.ok).toBe(true);
+      expect(created.id).toBe(POS_ID);
       expect(cRpc).toHaveBeenCalledWith("admin_create_position", {
         p_values: {
           name: "Coordinator",
@@ -710,7 +703,7 @@ describe("Organization admin mutations (#75)", () => {
         ok({ ...positionRow, display_order: 2 }),
       );
       const updated = await updatePosition(uClient, POS_ID, { display_order: 2 });
-      expect(updated.ok).toBe(true);
+      expect(updated.display_order).toBe(2);
       expect(uRpc).toHaveBeenCalledWith("admin_update_position", {
         p_id: POS_ID,
         p_changes: { display_order: 2 },
@@ -720,7 +713,7 @@ describe("Organization admin mutations (#75)", () => {
         ok({ ...positionRow, active: false }),
       );
       const toggled = await setPositionActive(tClient, POS_ID, false);
-      expect(toggled.ok).toBe(true);
+      expect(toggled.active).toBe(false);
       expect(tRpc).toHaveBeenCalledWith("admin_update_position", {
         p_id: POS_ID,
         p_changes: { active: false },
@@ -730,14 +723,15 @@ describe("Organization admin mutations (#75)", () => {
         ok({ id: POS_ID, deleted: true }),
       );
       const deleted = await deletePosition(dClient, POS_ID);
-      expect(deleted).toEqual({ ok: true, data: { id: POS_ID, deleted: true } });
+      expect(deleted).toEqual({ id: POS_ID, deleted: true });
       expect(dRpc).toHaveBeenCalledWith("admin_delete_position", { p_id: POS_ID });
     });
 
     it("rejects non-canonical position levels before RPC", async () => {
       const { client, rpc } = fakeClient();
-      const res = await createPosition(client, { name: "VP", level: "VICE_PRESIDENT" });
-      expect(res).toMatchObject({ ok: false, error: { code: "VALIDATION_ERROR" } });
+      await expect(
+        createPosition(client, { name: "VP", level: "VICE_PRESIDENT" }),
+      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
       expect(rpc).not.toHaveBeenCalled();
     });
   });
@@ -764,29 +758,26 @@ describe("Organization admin mutations (#75)", () => {
           notes: "Penempatan awal",
         },
       });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        expect(res.data.created_at).toBe("2026-11-27T02:00:00.123Z");
-      }
+      expect(res.created_at).toBe("2026-11-27T02:00:00.123Z");
     });
 
     it("maps D24 missing department check violation (23514) to department_id field_errors", async () => {
       const { client } = fakeClient(
         fail("23514", "Posisi level MEMBER wajib memiliki departemen"),
       );
-      const res = await assignMembershipHistory(client, {
-        member_id: MEMBER_ID,
-        organization_period_id: PERIOD_ID,
-        department_id: null,
-        position_id: POS_ID,
-        start_date: "2026-08-15",
-      });
-      expect(res).toEqual({
-        ok: false,
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "Periksa kembali data yang diisi.",
-          field_errors: {
+      await expect(
+        assignMembershipHistory(client, {
+          member_id: MEMBER_ID,
+          organization_period_id: PERIOD_ID,
+          department_id: null,
+          position_id: POS_ID,
+          start_date: "2026-08-15",
+        }),
+      ).rejects.toMatchObject({
+        code: "VALIDATION_ERROR",
+        message: "Periksa kembali data yang diisi.",
+        details: {
+          fieldErrors: {
             department_id: [
               "Posisi selain pengurus inti dan advisor wajib memiliki departemen.",
             ],
@@ -802,7 +793,7 @@ describe("Organization admin mutations (#75)", () => {
       const res1 = await endMembershipHistory(c1, HISTORY_ID, {
         end_date: "2026-12-31",
       });
-      expect(res1.ok).toBe(true);
+      expect(res1.end_date).toBe("2026-12-31");
       expect(r1).toHaveBeenCalledWith("admin_end_membership_history", {
         p_id: HISTORY_ID,
         p_end_date: "2026-12-31",
@@ -815,7 +806,7 @@ describe("Organization admin mutations (#75)", () => {
         end_date: "2026-12-31",
         notes: null,
       });
-      expect(res2.ok).toBe(true);
+      expect(res2.notes).toBeNull();
       expect(r2).toHaveBeenCalledWith("admin_end_membership_history", {
         p_id: HISTORY_ID,
         p_end_date: "2026-12-31",
@@ -829,7 +820,7 @@ describe("Organization admin mutations (#75)", () => {
         end_date: "2026-12-31",
         notes: " Pindah divisi ",
       });
-      expect(res3.ok).toBe(true);
+      expect(res3.notes).toBe("Pindah divisi");
       expect(r3).toHaveBeenCalledWith("admin_end_membership_history", {
         p_id: HISTORY_ID,
         p_end_date: "2026-12-31",
@@ -838,37 +829,32 @@ describe("Organization admin mutations (#75)", () => {
     });
 
     it("maps end_date < start_date (23514), missing row (P0002), and unexpected payload (503)", async () => {
-      const badDate = await endMembershipHistory(
-        fakeClient(fail("23514", "end_date harus setelah atau sama dengan start_date")).client,
-        HISTORY_ID,
-        { end_date: "2026-08-01" },
-      );
-      expect(badDate).toMatchObject({
-        ok: false,
-        error: {
-          code: "VALIDATION_ERROR",
-          field_errors: {
+      await expect(
+        endMembershipHistory(
+          fakeClient(fail("23514", "end_date harus setelah atau sama dengan start_date")).client,
+          HISTORY_ID,
+          { end_date: "2026-08-01" },
+        ),
+      ).rejects.toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: {
+          fieldErrors: {
             end_date: ["end_date harus setelah atau sama dengan start_date."],
           },
         },
       });
 
-      const missing = await endMembershipHistory(
-        fakeClient(fail("P0002")).client,
-        HISTORY_ID,
-        { end_date: "2026-12-31" },
-      );
-      expect(missing).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+      await expect(
+        endMembershipHistory(fakeClient(fail("P0002")).client, HISTORY_ID, {
+          end_date: "2026-12-31",
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
-      const malformed = await endMembershipHistory(
-        fakeClient(ok({ id: HISTORY_ID })).client,
-        HISTORY_ID,
-        { end_date: "2026-12-31" },
-      );
-      expect(malformed).toMatchObject({
-        ok: false,
-        error: { code: "SERVICE_UNAVAILABLE" },
-      });
+      await expect(
+        endMembershipHistory(fakeClient(ok({ id: HISTORY_ID })).client, HISTORY_ID, {
+          end_date: "2026-12-31",
+        }),
+      ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
     });
 
     it("strips undefined keys, preserves null clears, and redacts unexpected thrown errors", async () => {
@@ -879,28 +865,26 @@ describe("Organization admin mutations (#75)", () => {
         name: undefined,
         description: "   ",
       });
-      expect(cleared.ok).toBe(true);
+      expect(cleared.description).toBeNull();
       expect(uRpc).toHaveBeenCalledWith("admin_update_department", {
         p_id: DEPT_ID,
         p_changes: { description: null },
       });
 
       const { client: rejectClient, rpc: rejectRpc } = fakeClient();
-      const emptyUndefined = await updateDepartment(rejectClient, DEPT_ID, {
-        name: undefined,
-      });
-      expect(emptyUndefined).toMatchObject({
-        ok: false,
-        error: { code: "VALIDATION_ERROR" },
-      });
+      await expect(
+        updateDepartment(rejectClient, DEPT_ID, { name: undefined }),
+      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
       expect(rejectRpc).not.toHaveBeenCalled();
 
+      // Galat tak terduga tidak dibungkus di sini; mutate() meredaksinya lewat toFailure.
       const throwingRpc = vi.fn(async () => {
         throw new Error("raw postgres connection string leak");
       });
       const throwClient = { rpc: throwingRpc } as unknown as SupabaseClient<Database>;
-      const redacted = await deletePosition(throwClient, POS_ID);
-      expect(redacted).toEqual({
+      const thrown = await deletePosition(throwClient, POS_ID).catch((error: unknown) => error);
+      expect(thrown).not.toBeInstanceOf(AppError);
+      expect(toFailure(thrown)).toEqual({
         ok: false,
         error: {
           code: "INTERNAL_ERROR",
