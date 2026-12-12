@@ -121,7 +121,10 @@ export function ProgramForm({ program, statusSlot }: ProgramFormProps) {
         statusSlot={statusSlot}
         statusLocked={isDirty}
       >
-        <CmsSection title="Program">
+        <CmsSection
+          title="Konten"
+          description="Nama, alamat, dan deskripsi yang tampil di halaman Program."
+        >
           <div className="grid gap-5 md:grid-cols-2">
             <FormField
               id="program-name"
@@ -179,6 +182,11 @@ export function ProgramForm({ program, statusSlot }: ProgramFormProps) {
               />
             )}
           </FormField>
+        </CmsSection>
+        <CmsSection
+          title="Tampilan"
+          description="Posisi program di halaman Program website."
+        >
           <FormField
             id="program-display-order"
             label="Urutan tampil"

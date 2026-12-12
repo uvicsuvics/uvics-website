@@ -99,7 +99,7 @@ try {
     } catch (error) {
       failures.push(name);
       console.error(`FAIL ${name}: ${error.message}`);
-      await client.query("rollback").catch(() => {});
+      await client.query("rollback").catch(() => { });
     }
   };
   for (const file of [
@@ -107,6 +107,7 @@ try {
     "tests/db/media.sql",
     "tests/db/rate-limit.sql",
     "tests/db/organization.sql",
+    "tests/db/public-organization.sql",
     "tests/db/membership.sql",
     "tests/db/registration-conversion.sql",
     "tests/db/content.sql",
@@ -168,7 +169,7 @@ try {
       ).rows[0].id;
       const pos = (
         await client.query(
-          "insert into public.positions (name, level) values ('Pos Conc', 'Staff') returning id",
+          "insert into public.positions (name, level) values ('Pos Conc', 'MEMBER') returning id",
         )
       ).rows[0].id;
       const period = (
@@ -231,11 +232,97 @@ try {
       await pool.end();
     }
   });
+  let orgConcurrency = {};
+  await step("organization period activation concurrency (D07 single active guard)", async () => {
+    const pool = new pg.Pool({ ...connection, max: 6 });
+    try {
+      await client.query("begin");
+      const adminId = "00000000-0000-4000-8000-000000000001";
+      const sessionId = "00000000-0000-4000-8000-000000000011";
+      await client.query(
+        "insert into auth.users (id) values ($1) on conflict (id) do nothing",
+        [adminId],
+      );
+      await client.query(
+        "insert into public.admins (id, name, is_active) values ($1, 'Admin', true) on conflict (id) do update set is_active=true",
+        [adminId],
+      );
+      await client.query(
+        "insert into auth.sessions (id, user_id, created_at) values ($1, $2, statement_timestamp()) on conflict (id) do update set created_at=statement_timestamp()",
+        [sessionId, adminId],
+      );
+      const periodIds = [];
+      for (const [label, startDate, endDate] of [
+        ["2028/2029 Conc A", "2028-08-01", "2029-07-31"],
+        ["2029/2030 Conc B", "2029-08-01", "2030-07-31"],
+        ["2030/2031 Conc C", "2030-08-01", "2031-07-31"],
+        ["2031/2032 Conc D", "2031-08-01", "2032-07-31"],
+      ]) {
+        const { rows } = await client.query(
+          "insert into public.organization_periods (name, start_date, end_date, status) values ($1, $2, $3, 'UPCOMING') returning id",
+          [label, startDate, endDate],
+        );
+        periodIds.push(rows[0].id);
+      }
+      await client.query("commit");
+
+      const start = performance.now();
+      const jwtClaims = JSON.stringify({ sub: adminId, session_id: sessionId });
+      const results = await Promise.allSettled(
+        periodIds.map(async (pid) => {
+          const c = await pool.connect();
+          try {
+            await c.query("set role authenticated");
+            await c.query("select set_config('request.jwt.claims', $1, false)", [jwtClaims]);
+            return (
+              await c.query("select public.admin_activate_organization_period($1) as res", [pid])
+            ).rows[0].res;
+          } finally {
+            await c.query("select set_config('request.jwt.claims', '', false)").catch(() => {});
+            await c.query("reset role").catch(() => { });
+            await c.release();
+          }
+        }),
+      );
+
+      const fulfilled = results.filter((r) => r.status === "fulfilled");
+      const rejected = results.filter((r) => r.status === "rejected");
+      assert.equal(fulfilled.length, 1, `Exactly 1 period activation should succeed; got ${fulfilled.length}`);
+      assert.equal(rejected.length, periodIds.length - 1, `All other period activations should fail; got ${rejected.length}`);
+      assert.deepEqual(
+        rejected.map((r) => r.reason.code),
+        Array(periodIds.length - 1).fill("P0001"),
+        `Competing activations must fail with P0001`,
+      );
+
+      const activeCount = (
+        await client.query("select count(*)::int as n from public.organization_periods where status = 'ACTIVE'")
+      ).rows[0].n;
+      assert.equal(activeCount, 1, "Exactly 1 ACTIVE organization period must exist");
+
+      const auditCount = (
+        await client.query(
+          "select count(*)::int as n from public.audit_logs where action = 'ORGANIZATION_PERIOD_ACTIVATED' and entity_id = any($1::uuid[])",
+          [periodIds],
+        )
+      ).rows[0].n;
+      assert.equal(auditCount, 1, "Exactly 1 ORGANIZATION_PERIOD_ACTIVATED audit log must be written");
+
+      orgConcurrency = {
+        period_activation_concurrency: periodIds.length,
+        period_activation_succeeded: fulfilled.length,
+        period_activation_blocked: rejected.length,
+        period_activation_elapsed_ms: Math.round(performance.now() - start),
+      };
+    } finally {
+      await pool.end();
+    }
+  });
   await step("types/database.ts sesuai schema", async () => {
     const diffs = compareSchema(await readCatalog(client), readTypes(readFileSync("types/database.ts", "utf8")));
     if (diffs.length) throw Error(`${diffs.length} selisih\n${diffs.join("\n")}`);
   });
-  console.log(JSON.stringify({ database: "disposable", session_rls_audit: failures.length ? "FAIL" : "PASS", failures, ...concurrency, ...convConcurrency }));
+  console.log(JSON.stringify({ database: "disposable", session_rls_audit: failures.length ? "FAIL" : "PASS", failures, ...concurrency, ...convConcurrency, ...orgConcurrency }));
   if (failures.length) process.exitCode = 1;
 } finally {
   if (client) await client.end();

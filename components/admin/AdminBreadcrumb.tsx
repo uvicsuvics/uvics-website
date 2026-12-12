@@ -13,24 +13,25 @@ export function AdminBreadcrumb() {
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
       {/* Mobile: compact current page label */}
-      <div className="sm:hidden font-semibold text-xs text-gray-800 truncate max-w-[140px]">
+      <div className="sm:hidden font-semibold text-xs text-admin-ink truncate max-w-[140px]">
         {currentCrumb?.label || "Admin"}
       </div>
 
       {/* Desktop & Tablet: full hierarchical breadcrumb */}
-      <ol className="hidden sm:flex items-center gap-1.5 text-xs text-gray-500">
+      <ol className="hidden sm:flex items-center gap-1.5 text-xs text-admin-ink-subtle">
         {breadcrumbs.map((crumb, idx) => {
           const isLast = idx === breadcrumbs.length - 1;
           return (
-            <li key={crumb.href || idx} className="flex items-center gap-1.5 min-w-0">
+            // href bisa sama antar-remah ("Admin" dan "Dashboard"), jadi key memakai posisi.
+            <li key={`${idx}-${crumb.label}`} className="flex items-center gap-1.5 min-w-0">
               {idx > 0 && (
-                <span className="text-gray-300 select-none" aria-hidden="true">
+                <span className="text-admin-line-strong select-none" aria-hidden="true">
                   /
                 </span>
               )}
               {isLast ? (
                 <span
-                  className="font-semibold text-gray-800 truncate max-w-[180px]"
+                  className="font-semibold text-admin-ink truncate max-w-[180px]"
                   aria-current="page"
                 >
                   {crumb.label}
@@ -38,7 +39,7 @@ export function AdminBreadcrumb() {
               ) : (
                 <Link
                   href={crumb.href || "#"}
-                  className="font-medium text-gray-400 hover:text-gray-600 transition-colors truncate max-w-[140px]"
+                  className="font-medium text-admin-ink-subtle hover:text-admin-ink-muted transition-colors truncate max-w-[140px]"
                 >
                   {crumb.label}
                 </Link>

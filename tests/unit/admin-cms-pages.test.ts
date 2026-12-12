@@ -82,6 +82,10 @@ beforeEach(() => {
   url.params = new URLSearchParams("notice=saved");
 });
 
+// Markup menu aksi satu baris: dari tombol pemicunya sampai tombol menu baris berikutnya.
+const rowMenu = (html: string, title: string) =>
+  html.split(`aria-label="Aksi untuk ${title}"`)[1]?.split('aria-label="Aksi untuk')[0] ?? "";
+
 describe("/admin/pages", () => {
   it("menampilkan daftar dengan status, tanggal WITA, dan aksi sesuai status", async () => {
     backend.listAdminPages.mockResolvedValue([
@@ -93,8 +97,17 @@ describe("/admin/pages", () => {
     expect(html).toContain(`href="/admin/pages/${ID}"`);
     expect(html).toContain("/kebijakan-privasi");
     expect(html).toContain("8 Nov 2026");
-    expect(html).toContain('aria-label="Arsipkan Tentang UVICS"');
-    expect(html).toContain('aria-label="Terbitkan Kebijakan Privasi"');
+    const published = rowMenu(html, "Tentang UVICS");
+    expect(published).toContain('aria-haspopup="menu"');
+    expect(published).toContain('aria-expanded="false"');
+    expect(published).toMatch(/role="menu"[^>]*hidden=""/);
+    expect(published).toContain(`href="/admin/pages/${ID}"`);
+    expect(published).toMatch(/role="menuitem"[^>]*class="[^"]*text-admin-danger[^"]*"[^>]*>.*Arsipkan</);
+    // Halaman belum punya route publik, jadi tidak ada "Lihat di website".
+    expect(published).not.toContain("Lihat di website");
+    const draft = rowMenu(html, "Kebijakan Privasi");
+    expect(draft).toContain("Terbitkan<");
+    expect(draft).not.toContain("Arsipkan");
     expect(html).toContain('href="/admin/pages/new"');
     expect(html).not.toContain("Tahap Pengembangan CMS");
   });
@@ -162,6 +175,10 @@ describe("/admin/pages/new dan /admin/pages/[id]", () => {
     );
     expect(html).toContain('value="Tentang UVICS"');
     expect(html).toContain("langsung tampil di website");
+    // Header memakai judul entri, badge status, slug, dan tanggal diperbarui.
+    expect(html).toMatch(/<h1[^>]*>Tentang UVICS<\/h1>/);
+    expect(html).toContain(">/tentang</span>");
+    expect(html).toContain("Diperbarui 8 Nov 2026");
     expect(html).toContain("Perubahan berhasil disimpan.");
     expect(html).toContain('aria-label="Arsipkan Tentang UVICS"');
     expect(html).toMatch(/<input[^>]*aria-required="true"[^>]*id="page-title"|<input[^>]*id="page-title"[^>]*aria-required="true"/);
@@ -188,10 +205,19 @@ describe("/admin/pages/new dan /admin/pages/[id]", () => {
 
 describe("/admin/programs", () => {
   it("menampilkan urutan tampil dan aksi terbit untuk draf", async () => {
-    backend.listAdminPrograms.mockResolvedValue([program()]);
+    backend.listAdminPrograms.mockResolvedValue([
+      program(),
+      program({ id: ID2, name: "Seminar", slug: "seminar", status: "PUBLISHED" }),
+    ]);
     const html = renderToStaticMarkup(await AdminProgramsPage({ searchParams: sp() }));
     expect(html).toContain("Urutan 3");
-    expect(html).toContain('aria-label="Terbitkan KABEL (Kamar Belajar)"');
+    const draft = rowMenu(html, "KABEL (Kamar Belajar)");
+    expect(draft).toContain("Terbitkan<");
+    expect(draft).not.toContain("Lihat di website");
+    const published = rowMenu(html, "Seminar");
+    expect(published).toContain('href="/programs/seminar"');
+    expect(published).toContain('target="_blank"');
+    expect(published).toContain('rel="noopener noreferrer"');
     expect(html).toContain('href="/admin/programs/new"');
   });
 
@@ -203,6 +229,9 @@ describe("/admin/programs", () => {
     expect(html).toContain('value="3"');
     expect(html).toContain('aria-label="Terbitkan ulang KABEL (Kamar Belajar)"');
     expect(html).not.toContain('name="image"');
+    expect(html).toMatch(/<h1[^>]*>KABEL \(Kamar Belajar\)<\/h1>/);
+    // Diarsipkan: tidak ada tautan ke website.
+    expect(html).not.toContain("Lihat di website");
   });
 });
 

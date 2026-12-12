@@ -22,11 +22,11 @@ export function AdminPageHeader({
       )}
     >
       <div>
-        <h1 className="font-heading text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+        <h1 className="font-heading text-2xl font-bold tracking-tight text-admin-ink sm:text-3xl">
           {title}
         </h1>
         {description && (
-          <div className="mt-1 text-xs text-gray-500 sm:text-sm">
+          <div className="mt-1 text-xs text-admin-ink-muted sm:text-sm">
             {description}
           </div>
         )}
