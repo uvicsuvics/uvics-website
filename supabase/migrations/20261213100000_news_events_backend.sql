@@ -132,7 +132,6 @@ declare
   previous public.posts;
   r public.posts;
   v_changed text[];
-  v_old_media_id uuid;
 begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
@@ -188,19 +187,8 @@ begin
   where id = p_id
   returning * into r;
 
-  if r.thumbnail is distinct from previous.thumbnail and previous.thumbnail is not null then
-    begin
-      v_old_media_id := previous.thumbnail::uuid;
-      update private.upload_intents
-      set reference_type = null,
-          reference_id = null
-      where id = v_old_media_id
-        and reference_type = 'post'
-        and reference_id = p_id
-        and publication_status <> 'PUBLISHING';
-    exception when invalid_text_representation then
-      null;
-    end;
+  if r.thumbnail is distinct from previous.thumbnail then
+    perform private.release_content_media(previous.thumbnail, 'post', p_id);
   end if;
 
   perform private.write_audit(
@@ -359,7 +347,6 @@ declare
   previous public.events;
   r public.events;
   v_changed text[];
-  v_old_media_id uuid;
 begin
   if not private.has_active_admin_session() then
     raise insufficient_privilege;
@@ -424,19 +411,8 @@ begin
   where id = p_id
   returning * into r;
 
-  if r.poster is distinct from previous.poster and previous.poster is not null then
-    begin
-      v_old_media_id := previous.poster::uuid;
-      update private.upload_intents
-      set reference_type = null,
-          reference_id = null
-      where id = v_old_media_id
-        and reference_type = 'event'
-        and reference_id = p_id
-        and publication_status <> 'PUBLISHING';
-    exception when invalid_text_representation then
-      null;
-    end;
+  if r.poster is distinct from previous.poster then
+    perform private.release_content_media(previous.poster, 'event', p_id);
   end if;
 
   perform private.write_audit(
