@@ -11,7 +11,10 @@ export default async function NewProgramPage() {
   return (
     <div className="space-y-6">
       <BackLink href="/admin/programs">Daftar program</BackLink>
-      <AdminPageHeader title="Tambah program" />
+      <AdminPageHeader
+        title="Tambah program"
+        description="Program baru tersimpan sebagai Draf dan belum tampil di website sampai diterbitkan."
+      />
       <ProgramForm />
     </div>
   );

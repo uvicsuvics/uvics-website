@@ -16,8 +16,8 @@ interface CmsStatusActionProps {
   returnTo: string;
 }
 
-/** Memilih Server Action sesuai status, mengikatnya ke id, lalu merender tombolnya. */
-export function CmsStatusAction({
+/** Pilih Server Action sesuai status, ikat ke id, dan tentukan URL sukses dengan `notice`. */
+export function bindStatusAction({
   id,
   title,
   status,
@@ -28,13 +28,20 @@ export function CmsStatusAction({
 }: CmsStatusActionProps) {
   const kind = statusAction(status, noun, title).kind;
   const notice = kind === "publish" ? "published" : "archived";
+  return {
+    action: (kind === "publish" ? publish : archive).bind(null, id),
+    successHref: `${returnTo}${returnTo.includes("?") ? "&" : "?"}notice=${notice}`,
+  };
+}
+
+/** Tombol aksi status untuk entri, dengan Server Action yang sudah diikat di server. */
+export function CmsStatusAction(props: CmsStatusActionProps) {
   return (
     <StatusActionButton
-      status={status}
-      noun={noun}
-      title={title}
-      action={(kind === "publish" ? publish : archive).bind(null, id)}
-      successHref={`${returnTo}${returnTo.includes("?") ? "&" : "?"}notice=${notice}`}
+      status={props.status}
+      noun={props.noun}
+      title={props.title}
+      {...bindStatusAction(props)}
     />
   );
 }

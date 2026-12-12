@@ -20,12 +20,12 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        "flex flex-col items-center gap-3 px-6 py-12 text-center bg-error/5 rounded-xl border border-error/30",
+        "flex flex-col items-center gap-3 px-6 py-12 text-center bg-error/5 rounded-xl border border-error/30 dark:bg-admin-danger/5 dark:border-admin-danger/30",
         className,
       )}
     >
-      <h2 className="font-heading text-xl font-semibold text-error">{title}</h2>
-      <p className="max-w-md text-gray-600">{message}</p>
+      <h2 className="font-heading text-xl font-semibold text-error dark:text-admin-danger">{title}</h2>
+      <p className="max-w-md text-gray-600 dark:text-admin-ink-muted">{message}</p>
       {onRetry ? (
         <Button variant="outline" size="md" onClick={onRetry}>
           Coba lagi

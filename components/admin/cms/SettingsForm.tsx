@@ -231,7 +231,7 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
               <a
                 key={group.id}
                 href={`#${group.id}`}
-                className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-white hover:text-primary"
+                className="rounded-lg px-3 py-2 text-sm font-semibold text-admin-ink-muted hover:bg-admin-panel hover:text-admin-brand-ink"
               >
                 {group.title}
               </a>
@@ -244,15 +244,15 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
               key={group.id}
               id={group.id}
               aria-labelledby={`${group.id}-title`}
-              className="scroll-mt-20 rounded-xl border border-gray-200 bg-white p-6"
+              className="scroll-mt-20 rounded-xl border border-admin-line bg-admin-panel p-6"
             >
               <h2
                 id={`${group.id}-title`}
-                className="text-base font-bold text-gray-900"
+                className="text-base font-bold text-admin-ink"
               >
                 {group.title}
               </h2>
-              <p className="mt-1 mb-5 text-sm text-gray-600">
+              <p className="mt-1 mb-5 text-sm text-admin-ink-muted">
                 {group.description}
               </p>
               <div className="grid gap-5 md:grid-cols-2">
@@ -291,11 +291,11 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
           <section
             id="pendaftaran"
             aria-labelledby="pendaftaran-title"
-            className="scroll-mt-20 rounded-xl border border-gray-200 bg-white p-6"
+            className="scroll-mt-20 rounded-xl border border-admin-line bg-admin-panel p-6"
           >
             <h2
               id="pendaftaran-title"
-              className="text-base font-bold text-gray-900"
+              className="text-base font-bold text-admin-ink"
             >
               Pendaftaran
             </h2>
@@ -303,11 +303,11 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
               <div>
                 <p
                   id="registration-open-label"
-                  className="font-semibold text-gray-900"
+                  className="font-semibold text-admin-ink"
                 >
                   Pendaftaran anggota dibuka
                 </p>
-                <p className="text-xs text-gray-600">
+                <p className="text-xs text-admin-ink-muted">
                   Mengatur form di halaman Join. Perubahan meminta konfirmasi.
                 </p>
               </div>
@@ -322,14 +322,14 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
                   })
                 }
                 className={cn(
-                  "relative h-8 w-14 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                  registrationOpen ? "bg-primary" : "bg-gray-300",
+                  "relative h-8 w-14 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-admin-focus",
+                  registrationOpen ? "bg-admin-brand" : "bg-admin-line-strong",
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform",
+                    "absolute top-1 left-1 size-6 rounded-full bg-surface shadow transition-transform",
                     registrationOpen && "translate-x-6",
                   )}
                 />
@@ -338,8 +338,8 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
           </section>
         </div>
       </div>
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3 shadow-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-        <p className="text-sm text-gray-600">
+      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-admin-line bg-admin-panel px-4 py-3 shadow-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <p className="text-sm text-admin-ink-muted">
           {changeCount
             ? `${changeCount} perubahan belum disimpan.`
             : "Tidak ada perubahan."}

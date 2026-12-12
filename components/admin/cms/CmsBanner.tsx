@@ -15,17 +15,17 @@ export function CmsBanner({
     <div
       role={tone === "success" ? "status" : "alert"}
       className={cn(
-        "flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm text-gray-900",
+        "flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm text-admin-ink",
         tone === "success"
-          ? "border-success/30 bg-success/10"
-          : "border-error/30 bg-error/5",
+          ? "border-admin-success/30 bg-admin-success/10"
+          : "border-admin-danger/30 bg-admin-danger/5",
       )}
     >
       <Icon
         aria-hidden="true"
         className={cn(
           "mt-0.5 size-4 shrink-0",
-          tone === "success" ? "text-success" : "text-error",
+          tone === "success" ? "text-admin-success" : "text-admin-danger",
         )}
       />
       <span>{children}</span>

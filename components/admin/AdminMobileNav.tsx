@@ -73,7 +73,7 @@ export function AdminMobileNav() {
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(true)}
-        className="inline-flex size-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-900/5 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-primary"
+        className="inline-flex size-8 items-center justify-center rounded-md text-admin-ink-subtle transition-colors hover:bg-admin-ink/5 hover:text-admin-ink focus-visible:outline-2 focus-visible:outline-admin-focus"
         aria-label="Buka menu navigasi"
         aria-expanded={isOpen}
       >
@@ -90,7 +90,7 @@ export function AdminMobileNav() {
         >
           {/* Backdrop */}
           <div
-            className="fixed inset-0 bg-gray-900/50 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-admin-scrim/50 dark:bg-admin-scrim/70 backdrop-blur-xs transition-opacity"
             onClick={() => setIsOpen(false)}
             aria-hidden="true"
           />
@@ -98,7 +98,7 @@ export function AdminMobileNav() {
           {/* Drawer Panel */}
           <div
             ref={drawerRef}
-            className="relative flex w-full max-w-xs flex-1 flex-col bg-gray-50 p-3 shadow-xl"
+            className="relative flex w-full max-w-xs flex-1 flex-col bg-admin-sunken p-3 shadow-xl"
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               <AdminBrand />
@@ -106,7 +106,7 @@ export function AdminMobileNav() {
                 ref={closeButtonRef}
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="inline-flex size-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-900/5 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-primary"
+                className="inline-flex size-8 items-center justify-center rounded-md text-admin-ink-subtle transition-colors hover:bg-admin-ink/5 hover:text-admin-ink focus-visible:outline-2 focus-visible:outline-admin-focus"
                 aria-label="Tutup menu navigasi"
               >
                 <X className="size-4.5" strokeWidth={1.5} aria-hidden="true" />

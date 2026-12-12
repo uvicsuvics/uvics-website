@@ -14,9 +14,9 @@ export interface DashboardStatCardProps {
 }
 
 const ICON_VARIANTS = {
-  primary: "bg-primary-50 text-primary border-primary-100/60",
+  primary: "bg-admin-brand-soft text-admin-brand-ink border-primary-100/60 dark:border-primary/40",
   accent: "bg-accent/10 text-accent border-accent/20",
-  warning: "bg-warning/10 text-warning border-warning/20",
+  warning: "bg-admin-warning/10 text-admin-warning border-admin-warning/20",
 } as const;
 
 export function DashboardStatCard({
@@ -31,12 +31,12 @@ export function DashboardStatCard({
   return (
     <div
       className={cn(
-        "flex flex-col justify-between rounded-xl border border-gray-200/80 bg-white p-4 sm:p-5 shadow-xs transition-colors hover:border-gray-300",
+        "flex flex-col justify-between rounded-xl border border-admin-line/80 bg-admin-panel p-4 sm:p-5 shadow-xs transition-colors hover:border-admin-line-strong",
         className
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs sm:text-sm font-medium text-gray-500">{title}</span>
+        <span className="text-xs sm:text-sm font-medium text-admin-ink-subtle">{title}</span>
         <div
           className={cn(
             "flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border",
@@ -48,20 +48,20 @@ export function DashboardStatCard({
       </div>
       {error ? (
         <div role="alert" className="mt-2.5">
-          <p className="text-sm font-semibold text-error">Gagal dimuat</p>
-          <p className="mt-0.5 text-xs text-gray-500">{error}</p>
+          <p className="text-sm font-semibold text-admin-danger">Gagal dimuat</p>
+          <p className="mt-0.5 text-xs text-admin-ink-subtle">{error}</p>
         </div>
       ) : (
         <div className="mt-2.5">
           {value === null ? (
-            <p className="text-sm font-semibold text-gray-500">Belum tersedia</p>
+            <p className="text-sm font-semibold text-admin-ink-subtle">Belum tersedia</p>
           ) : (
-            <div className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 font-sans tabular-nums">
+            <div className="text-2xl sm:text-3xl font-bold tracking-tight text-admin-ink font-sans tabular-nums">
               {value}
             </div>
           )}
           {description && (
-            <p className="mt-0.5 text-xs text-gray-400">{description}</p>
+            <p className="mt-0.5 text-xs text-admin-ink-subtle">{description}</p>
           )}
         </div>
       )}

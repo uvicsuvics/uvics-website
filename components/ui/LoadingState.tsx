@@ -11,11 +11,11 @@ export function LoadingState({ label = "Memuat data...", className }: LoadingSta
     <div
       role="status"
       aria-live="polite"
-      className={cn("flex flex-col items-center gap-3 py-16 text-gray-600", className)}
+      className={cn("flex flex-col items-center gap-3 py-16 text-gray-600 dark:text-admin-ink-muted", className)}
     >
       <span
         aria-hidden="true"
-        className="size-8 rounded-full border-4 border-primary-100 border-t-primary animate-spin motion-reduce:animate-none"
+        className="size-8 rounded-full border-4 border-primary-100 border-t-primary dark:border-admin-line dark:border-t-admin-brand-ink animate-spin motion-reduce:animate-none"
       />
       <p className="text-sm">{label}</p>
     </div>

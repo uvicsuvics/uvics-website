@@ -46,17 +46,17 @@ async function DashboardList<T>({ load, toItem, errorTitle, empty }: DashboardLi
   if (!result.rows.length) return <DashboardEmptyState {...empty} />;
 
   return (
-    <ul className="-my-2 divide-y divide-gray-100">
+    <ul className="-my-2 divide-y divide-admin-line-soft">
       {result.rows.map(toItem).map((item) => (
         <li
           key={item.id}
           className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
         >
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-gray-900">{item.title}</p>
-            <p className="text-xs text-gray-500">{item.subtitle}</p>
+            <p className="truncate text-sm font-medium text-admin-ink">{item.title}</p>
+            <p className="text-xs text-admin-ink-subtle">{item.subtitle}</p>
           </div>
-          <time dateTime={item.time.value} className="shrink-0 text-xs text-gray-400 tabular-nums">
+          <time dateTime={item.time.value} className="shrink-0 text-xs text-admin-ink-subtle tabular-nums">
             {item.time.label}
           </time>
         </li>

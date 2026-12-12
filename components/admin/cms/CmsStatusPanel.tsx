@@ -18,7 +18,7 @@ interface CmsStatusPanelProps {
   archive: StatusMutation;
 }
 
-/** Bagian bawah kartu Publikasi di halaman edit: aksi status dan tanggal. */
+/** Bagian bawah kartu Publikasi di halaman edit: aksi status dan info entri. */
 export function CmsStatusPanel({
   entry,
   noun,
@@ -34,7 +34,7 @@ export function CmsStatusPanel({
     ["Diperbarui", entry.updated_at],
   ];
   return (
-    <div className="flex flex-col gap-4 border-t border-gray-200 pt-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2 [&>button]:w-full">
         <CmsStatusAction
           id={entry.id}
@@ -46,14 +46,19 @@ export function CmsStatusPanel({
           returnTo={`${basePath}/${entry.id}`}
         />
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
-        {dates.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-gray-600">{label}</dt>
-            <dd className="text-gray-900">{formatDate(toWitaDate(value))}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="border-t border-admin-line-soft pt-4">
+        <h3 className="text-sm font-semibold text-admin-ink">
+          Info entri
+        </h3>
+        <dl className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          {dates.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-admin-ink-muted">{label}</dt>
+              <dd className="text-right text-admin-ink">{formatDate(toWitaDate(value))}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </div>
   );
 }

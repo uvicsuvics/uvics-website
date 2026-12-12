@@ -54,24 +54,24 @@ export function AdminUserDropdown({ adminName }: AdminUserDropdownProps) {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center gap-2 rounded-lg p-1.5 transition-colors hover:bg-gray-100/80 focus-visible:outline-2 focus-visible:outline-primary"
+        className="flex items-center gap-2 rounded-lg p-1.5 transition-colors hover:bg-admin-raised/80 focus-visible:outline-2 focus-visible:outline-admin-focus"
         aria-haspopup="true"
         aria-expanded={isOpen}
         aria-label="Menu profil administrator"
       >
         <div
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-primary-100 bg-primary-50 text-[11px] font-bold text-primary"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-primary-100 dark:border-primary/40 bg-admin-brand-soft text-[11px] font-bold text-admin-brand-ink"
           aria-hidden="true"
         >
           {initials}
         </div>
-        <span className="hidden max-w-[120px] truncate text-xs font-semibold text-gray-700 sm:inline-block">
+        <span className="hidden max-w-[120px] truncate text-xs font-semibold text-admin-ink-soft sm:inline-block">
           {adminName}
         </span>
         <ChevronDown
           className={cn(
-            "h-3.5 w-3.5 text-gray-400 transition-transform duration-200",
-            isOpen && "rotate-180 text-gray-600"
+            "h-3.5 w-3.5 text-admin-ink-subtle transition-transform duration-200",
+            isOpen && "rotate-180 text-admin-ink-muted"
           )}
           aria-hidden="true"
         />
@@ -80,19 +80,19 @@ export function AdminUserDropdown({ adminName }: AdminUserDropdownProps) {
       {/* Dropdown Menu */}
       {isOpen && (
         <div
-          className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg z-50 animate-in fade-in-50 zoom-in-95 duration-100"
+          className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-admin-line bg-admin-panel p-1.5 shadow-lg z-50 animate-in fade-in-50 zoom-in-95 duration-100"
           role="menu"
           aria-orientation="vertical"
         >
           {/* User Details */}
           <div className="px-2.5 py-2">
-            <p className="text-xs font-semibold text-gray-900 truncate">
+            <p className="text-xs font-semibold text-admin-ink truncate">
               {adminName}
             </p>
-            <p className="text-[11px] text-gray-400">Administrator</p>
+            <p className="text-[11px] text-admin-ink-subtle">Administrator</p>
           </div>
 
-          <div className="my-1 border-t border-gray-100" role="separator" />
+          <div className="my-1 border-t border-admin-line-soft" role="separator" />
 
           {/* Logout Action */}
           <div role="none">

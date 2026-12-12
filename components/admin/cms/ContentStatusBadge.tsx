@@ -3,9 +3,9 @@ import { cn } from "@/lib/utils";
 import type { ContentStatus } from "@/types/cms";
 
 const STYLE: Record<ContentStatus, { badge: string; dot: string }> = {
-  DRAFT: { badge: "bg-gray-100 text-gray-700", dot: "bg-gray-500" },
-  PUBLISHED: { badge: "bg-primary-50 text-primary", dot: "bg-success" },
-  ARCHIVED: { badge: "bg-secondary/20 text-gray-800", dot: "bg-warning" },
+  DRAFT: { badge: "bg-admin-raised text-admin-ink-soft", dot: "bg-admin-ink-subtle" },
+  PUBLISHED: { badge: "bg-admin-brand-soft text-admin-brand-ink", dot: "bg-admin-success" },
+  ARCHIVED: { badge: "bg-secondary/20 text-admin-ink", dot: "bg-admin-warning" },
 };
 
 /** Badge status konten CMS; label dari `CONTENT_STATUS_LABELS`. */

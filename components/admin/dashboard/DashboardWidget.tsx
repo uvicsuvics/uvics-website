@@ -21,17 +21,17 @@ export function DashboardWidget({
   return (
     <section
       className={cn(
-        "flex flex-col rounded-xl border border-gray-200/80 bg-white shadow-xs overflow-hidden",
+        "flex flex-col rounded-xl border border-admin-line/80 bg-admin-panel shadow-xs overflow-hidden",
         className
       )}
     >
-      <div className="flex items-start justify-between gap-4 border-b border-gray-100 p-4 sm:p-5 pb-3 sm:pb-3.5">
+      <div className="flex items-start justify-between gap-4 border-b border-admin-line-soft p-4 sm:p-5 pb-3 sm:pb-3.5">
         <div>
-          <h2 className="text-sm sm:text-base font-semibold tracking-tight text-gray-900">
+          <h2 className="text-sm sm:text-base font-semibold tracking-tight text-admin-ink">
             {title}
           </h2>
           {description && (
-            <p className="mt-0.5 text-xs text-gray-500">
+            <p className="mt-0.5 text-xs text-admin-ink-subtle">
               {description}
             </p>
           )}

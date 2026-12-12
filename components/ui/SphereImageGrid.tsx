@@ -107,6 +107,11 @@ interface MousePosition {
 // CONSTANTS & CONFIGURATION
 // ==========================================
 
+function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
 const SPHERE_MATH = {
   degreesToRadians: (degrees: number): number => degrees * (Math.PI / 180),
   radiansToDegrees: (radians: number): number => radians * (180 / Math.PI),
@@ -577,12 +582,13 @@ const SphereImageGrid: React.FC<SphereImageGridProps> = ({
         <div
           key={image.id}
           className="absolute cursor-pointer select-none transition-transform duration-200 ease-out"
+          // Dibulatkan agar style SSR dan client identik: hasil trigonometri Node dan browser bisa beda di digit terakhir.
           style={{
-            width: `${imageSize}px`,
-            height: `${imageSize}px`,
-            left: `${containerSize / 2 + position.x}px`,
-            top: `${containerSize / 2 + position.y}px`,
-            opacity: position.fadeOpacity,
+            width: `${roundTo(imageSize, 2)}px`,
+            height: `${roundTo(imageSize, 2)}px`,
+            left: `${roundTo(containerSize / 2 + position.x, 2)}px`,
+            top: `${roundTo(containerSize / 2 + position.y, 2)}px`,
+            opacity: roundTo(position.fadeOpacity, 3),
             transform: `translate(-50%, -50%) scale(${finalScale})`,
             zIndex: position.zIndex,
           }}
