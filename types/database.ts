@@ -1058,6 +1058,11 @@ export type Database = {
         Returns: undefined;
       };
       read_admin_programs: { Args: { p_id?: string }; Returns: Json };
+      read_public_organization: { Args: never; Returns: Json };
+      read_public_organization_structure: {
+        Args: { p_period_id: string };
+        Returns: Json;
+      };
       read_public_program_departments: { Args: never; Returns: Json };
       read_public_settings: { Args: never; Returns: Json };
       read_upload_intent: {
