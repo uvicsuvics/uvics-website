@@ -1025,10 +1025,13 @@ export type Database = {
         Args: { p_changes: Json; p_id: string };
         Returns: Json;
       };
+      archive_achievement: { Args: { p_id: string }; Returns: Json };
+      archive_competition: { Args: { p_id: string }; Returns: Json };
       archive_event: { Args: { p_id: string }; Returns: Json };
       archive_page: { Args: { p_id: string }; Returns: Json };
       archive_post: { Args: { p_id: string }; Returns: Json };
       archive_program: { Args: { p_id: string }; Returns: Json };
+      archive_project: { Args: { p_id: string }; Returns: Json };
       begin_media_publication: {
         Args: {
           p_actor: string;
