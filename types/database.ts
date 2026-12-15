@@ -298,6 +298,57 @@ export type Database = {
         };
         Relationships: [];
       };
+      events: {
+        Row: {
+          created_at: string;
+          description: string;
+          end_at: string | null;
+          featured: boolean;
+          id: string;
+          location: string | null;
+          poster: string | null;
+          publication_status: Database["public"]["Enums"]["content_status"];
+          registration_url: string | null;
+          slug: string;
+          start_at: string;
+          status: Database["public"]["Enums"]["event_status"];
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string;
+          end_at?: string | null;
+          featured?: boolean;
+          id?: string;
+          location?: string | null;
+          poster?: string | null;
+          publication_status?: Database["public"]["Enums"]["content_status"];
+          registration_url?: string | null;
+          slug: string;
+          start_at: string;
+          status?: Database["public"]["Enums"]["event_status"];
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string;
+          end_at?: string | null;
+          featured?: boolean;
+          id?: string;
+          location?: string | null;
+          poster?: string | null;
+          publication_status?: Database["public"]["Enums"]["content_status"];
+          registration_url?: string | null;
+          slug?: string;
+          start_at?: string;
+          status?: Database["public"]["Enums"]["event_status"];
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       members: {
         Row: {
           batch: number | null;
@@ -533,6 +584,51 @@ export type Database = {
           id?: string;
           level?: string;
           name?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      posts: {
+        Row: {
+          author: string | null;
+          category: string | null;
+          content: string;
+          created_at: string;
+          excerpt: string;
+          id: string;
+          published_at: string | null;
+          slug: string;
+          status: Database["public"]["Enums"]["content_status"];
+          thumbnail: string | null;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          author?: string | null;
+          category?: string | null;
+          content?: string;
+          created_at?: string;
+          excerpt?: string;
+          id?: string;
+          published_at?: string | null;
+          slug: string;
+          status?: Database["public"]["Enums"]["content_status"];
+          thumbnail?: string | null;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          author?: string | null;
+          category?: string | null;
+          content?: string;
+          created_at?: string;
+          excerpt?: string;
+          id?: string;
+          published_at?: string | null;
+          slug?: string;
+          status?: Database["public"]["Enums"]["content_status"];
+          thumbnail?: string | null;
+          title?: string;
           updated_at?: string;
         };
         Relationships: [];
@@ -861,6 +957,14 @@ export type Database = {
       };
     };
     Functions: {
+      admin_activate_organization_period: {
+        Args: { p_id: string };
+        Returns: Json;
+      };
+      admin_assign_membership_history: {
+        Args: { p_values: Json };
+        Returns: Json;
+      };
       admin_convert_registration_to_member: {
         Args: {
           p_department_id?: string;
@@ -869,6 +973,30 @@ export type Database = {
           p_registration_id: string;
           p_start_date: string;
         };
+        Returns: Json;
+      };
+      admin_create_department: { Args: { p_values: Json }; Returns: Json };
+      admin_create_organization_period: {
+        Args: { p_values: Json };
+        Returns: Json;
+      };
+      admin_create_position: { Args: { p_values: Json }; Returns: Json };
+      admin_delete_department: { Args: { p_id: string }; Returns: Json };
+      admin_delete_organization_period: {
+        Args: { p_id: string };
+        Returns: Json;
+      };
+      admin_delete_position: { Args: { p_id: string }; Returns: Json };
+      admin_end_membership_history: {
+        Args: {
+          p_end_date: string;
+          p_id: string;
+          p_notes?: string;
+        };
+        Returns: Json;
+      };
+      admin_end_organization_period: {
+        Args: { p_id: string };
         Returns: Json;
       };
       admin_review_registration: {
@@ -885,7 +1013,21 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_update_department: {
+        Args: { p_changes: Json; p_id: string };
+        Returns: Json;
+      };
+      admin_update_organization_period: {
+        Args: { p_changes: Json; p_id: string };
+        Returns: Json;
+      };
+      admin_update_position: {
+        Args: { p_changes: Json; p_id: string };
+        Returns: Json;
+      };
+      archive_event: { Args: { p_id: string }; Returns: Json };
       archive_page: { Args: { p_id: string }; Returns: Json };
+      archive_post: { Args: { p_id: string }; Returns: Json };
       archive_program: { Args: { p_id: string }; Returns: Json };
       begin_media_publication: {
         Args: {
@@ -931,7 +1073,9 @@ export type Database = {
         };
         Returns: Json;
       };
+      create_event: { Args: { p_values: Json }; Returns: Json };
       create_page: { Args: { p_values: Json }; Returns: Json };
+      create_post: { Args: { p_values: Json }; Returns: Json };
       create_program: { Args: { p_values: Json }; Returns: Json };
       create_project: {
         Args: {
@@ -1005,7 +1149,9 @@ export type Database = {
         };
         Returns: undefined;
       };
+      publish_event: { Args: { p_id: string }; Returns: Json };
       publish_page: { Args: { p_id: string }; Returns: undefined };
+      publish_post: { Args: { p_id: string }; Returns: Json };
       publish_program: { Args: { p_id: string }; Returns: undefined };
       publish_project: {
         Args: {
@@ -1014,6 +1160,11 @@ export type Database = {
         Returns: undefined;
       };
       read_admin_programs: { Args: { p_id?: string }; Returns: Json };
+      read_public_organization: { Args: never; Returns: Json };
+      read_public_organization_structure: {
+        Args: { p_period_id: string };
+        Returns: Json;
+      };
       read_public_program_departments: { Args: never; Returns: Json };
       read_public_settings: { Args: never; Returns: Json };
       read_upload_intent: {
@@ -1056,7 +1207,9 @@ export type Database = {
         };
         Returns: Json;
       };
+      update_event: { Args: { p_changes: Json; p_id: string }; Returns: Json };
       update_page: { Args: { p_changes: Json; p_id: string }; Returns: Json };
+      update_post: { Args: { p_changes: Json; p_id: string }; Returns: Json };
       update_program: { Args: { p_changes: Json; p_id: string }; Returns: Json };
       update_project: {
         Args: {
@@ -1072,6 +1225,7 @@ export type Database = {
         "UPCOMING" | "OPEN" | "CLOSED" | "ONGOING" | "FINISHED";
       content_level: "INTERNAL" | "REGIONAL" | "NASIONAL" | "INTERNASIONAL";
       content_status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+      event_status: "UPCOMING" | "ONGOING" | "FINISHED" | "CANCELLED";
       project_status: "PLANNED" | "ONGOING" | "COMPLETED" | "ARCHIVED";
     };
     CompositeTypes: {
@@ -1203,6 +1357,7 @@ export const Constants = {
       competition_status: ["UPCOMING", "OPEN", "CLOSED", "ONGOING", "FINISHED"],
       content_level: ["INTERNAL", "REGIONAL", "NASIONAL", "INTERNASIONAL"],
       content_status: ["DRAFT", "PUBLISHED", "ARCHIVED"],
+      event_status: ["UPCOMING", "ONGOING", "FINISHED", "CANCELLED"],
       project_status: ["PLANNED", "ONGOING", "COMPLETED", "ARCHIVED"],
     },
   },

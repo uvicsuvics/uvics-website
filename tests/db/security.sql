@@ -24,7 +24,9 @@ do $$declare bad text;begin
   and p.oid not in(
    -- Hanya reader publik dengan proyeksi eksplisit.
    'public.read_public_settings()'::regprocedure,
-   'public.read_public_program_departments()'::regprocedure);
+   'public.read_public_program_departments()'::regprocedure,
+   'public.read_public_organization()'::regprocedure,
+   'public.read_public_organization_structure(uuid)'::regprocedure);
  if bad is not null then raise exception 'anon can execute non-public function: %',bad;end if;
 end$$;
 
@@ -157,7 +159,7 @@ end$$;
 -- D13: service_role tidak boleh menulis langsung tabel domain (bypass audit); hanya SELECT.
 do $$declare t text;p text;begin
  foreach t in array array['registrations','members','membership_histories','departments','positions','organization_periods',
-  'pages','programs','website_settings','competitions','achievements','achievement_members','projects','project_members','achievement_certificates'] loop
+  'pages','programs','website_settings','competitions','achievements','achievement_members','projects','project_members','achievement_certificates','posts','events'] loop
   if not has_table_privilege('service_role','public.'||t,'SELECT') then raise exception 'service_role lost SELECT on %',t;end if;
   foreach p in array array['INSERT','UPDATE','DELETE','TRUNCATE'] loop
    if has_table_privilege('service_role','public.'||t,p) then raise exception 'service_role % on % bypasses audit',p,t;end if;

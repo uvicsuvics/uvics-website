@@ -28,6 +28,24 @@ where status in ('SUBMITTED', 'UNDER_REVIEW') or (status = 'ACCEPTED' and conver
 group by nim having count(*) > 1;
 ```
 
+Preflight #74 sebelum `db:migrate` hosted, read-only. Pastikan tidak ada baris `public.positions` dengan `level` di luar daftar pemetaan migration `20261128110000` (harus nol baris), dan tinjau baris `public.members` lama yang masih bernilai `public_profile = true` untuk keputusan PM sebelum diterapkan ke hosted (migration #74 hanya mengubah default kolom menjadi `false`):
+
+```sql
+select id, name, level
+from public.positions
+where level not in ('ADVISOR', 'CORE', 'STEERING_HELPER', 'COORDINATOR', 'PIC', 'MEMBER')
+  and upper(btrim(regexp_replace(level, '[[:space:]_-]+', '_', 'g'), '_')) not in (
+    'ADVISOR', 'PEMBINA', 'CORE', 'CORE_TEAM', 'EXECUTIVE', 'INTI', 'PENGURUS_INTI',
+    'STEERING_HELPER', 'COORDINATOR', 'KOORDINATOR', 'MANAGEMENT',
+    'PIC', 'PERSON_IN_CHARGE', 'MEMBER', 'STAFF', 'ANGGOTA'
+  );
+
+select
+  count(*) filter (where public_profile = true) as legacy_public_true,
+  count(*) as total_members
+from public.members;
+```
+
 Membuka pendaftaran sebelum RPC settings #30 tersedia: admin belum dapat mengubah settings dari dashboard, jadi operator membuka atau menutupnya dengan SQL terkontrol setelah memverifikasi target project. Hanya dengan konfirmasi pengguna; nilai selain JSON `true` berarti tertutup.
 
 ```sql
@@ -64,6 +82,18 @@ Server uji memakai namespace `RATE_LIMIT_NAMESPACE=issue7_<run>`. Kemudian set `
 Identitas fixture pada `.runtime/auth-fixtures.json`; credential terpisah di `.runtime/auth-credentials.json`. Keduanya ignored; jangan cetak/upload. Manifest media ditulis sebelum upload dan menyimpan ID/deadline cleanup. Publikasi sample dapat diuji dengan `node --conditions=react-server --import tsx scripts/verify-publication.mts <project-ref> <media-manifest>`.
 
 HTTPS smoke memakai build produksi di belakang TLS localhost dan sertifikat uji, tanpa mengubah trust OS. `TEST_APP_URL=https://localhost:3000` menerima sertifikat lokal hanya pada alamat itu. Test mengubah hint expiry cookie fixture untuk memicu refresh nyata, lalu memeriksa ID sesi tetap, Secure/Lax/host-only, dan no-store. Next dev menimpa Cache-Control halaman menjadi no-cache/must-revalidate; bukti no-store halaman harus berasal dari production build.
+
+### Bukti login/logout admin hosted (#56)
+
+Semua langkah memakai satu run fixture yang sama:
+
+1. Arsipkan `.runtime/auth-fixtures.json` dan `.runtime/auth-credentials.json` dari run lama bila ada.
+2. `npm run verify:auth -- <project-ref-terverifikasi>`.
+3. `npm run build`, lalu `next start` dengan `RATE_LIMIT_NAMESPACE=issue7_<run>` dan `APP_ORIGIN=http://localhost:3000`. Jalankan `RUN_HOSTED_TESTS=1 npx playwright test tests/e2e/auth.spec.ts`.
+4. Ulangi untuk HTTPS: `next start -p 3001 -H 127.0.0.1` dengan `APP_ORIGIN=https://localhost:3000`, proxy TLS di port 3000 (sertifikat self-signed sementara di luar repo) yang meneruskan ke 3001 sambil mengirim `x-forwarded-proto: https` dan `x-forwarded-host` asli, lalu jalankan tes yang sama dengan `TEST_APP_URL=https://localhost:3000`.
+5. Setelah kedua pass lulus, `node scripts/retire-fixtures.mjs <project-ref-terverifikasi>`. Jangan retire sebelum tes lulus, karena run yang sudah retired tidak bisa dipakai lagi.
+
+Run 6 Desember 2026: verify:auth PASS (9 cek, termasuk kredensial salah ditolak serta signup publik dan anonymous mati), `auth.spec.ts` 4/4 lulus di HTTP dan HTTPS, lalu tiga fixture dinonaktifkan dan di-ban. `media.spec.ts` tidak dijalankan pada run ini.
 
 ## Cleanup terarah
 
