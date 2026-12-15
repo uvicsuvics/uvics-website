@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/backend/errors";
 import {
   acceptRegistration,
   convertRegistrationInputSchema,
@@ -15,9 +16,11 @@ import * as registrationReview from "@/lib/backend/registration-review";
 import { registrationStatusSchema } from "@/lib/backend/membership";
 import type { Database } from "@/types/database";
 
+type RpcError = { code?: string; message?: string; hint?: string };
+
 function fakeClient(result: {
   data: unknown;
-  error: { code?: string; message?: string } | null;
+  error: RpcError | null;
   count: number | null;
 }) {
   const calls: [string, unknown[]][] = [];
@@ -373,6 +376,7 @@ describe("admin registration mutations", () => {
       error: {
         code: "23514",
         message: "Posisi level MEMBER wajib memiliki departemen",
+        hint: "position_department_required",
       },
       count: null,
     });
@@ -410,6 +414,36 @@ describe("admin registration mutations", () => {
         start_date: "2026-08-15",
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", details: {} });
+  });
+
+  it("requires both 23514 and the department hint to map department_id on conversion", async () => {
+    const call = (error: RpcError) => {
+      const { client } = fakeClient({ data: null, error, count: null });
+      return convertRegistrationToMember(client, {
+        registration_id: regId,
+        organization_period_id: regId,
+        department_id: null,
+        position_id: regId,
+        start_date: "2026-08-15",
+      });
+    };
+
+    const stale = await call({
+      code: "23514",
+      message: "Posisi level MEMBER wajib memiliki departemen",
+    }).catch((e: unknown) => e);
+    expect(stale).toBeInstanceOf(AppError);
+    expect((stale as AppError).code).toBe("VALIDATION_ERROR");
+    expect((stale as AppError).details.fieldErrors).toBeUndefined();
+
+    const wrongCode = await call({
+      code: "P0001",
+      message: "x",
+      hint: "position_department_required",
+    }).catch((e: unknown) => e);
+    expect(wrongCode).toBeInstanceOf(AppError);
+    expect((wrongCode as AppError).code).toBe("CONFLICT");
+    expect((wrongCode as AppError).details.fieldErrors).toBeUndefined();
   });
 
   it("maps RPC errors (P0001 -> CONFLICT, P0002 -> NOT_FOUND, 42501 -> FORBIDDEN)", async () => {

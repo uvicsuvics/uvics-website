@@ -40,13 +40,13 @@ import * as organizationModule from "@/lib/backend/organization";
 
 type RpcResult = {
   data: unknown;
-  error: { code?: string; message?: string } | null;
+  error: { code?: string; message?: string; hint?: string } | null;
 };
 
 const ok = (data: unknown): RpcResult => ({ data, error: null });
-const fail = (code: string, message?: string): RpcResult => ({
+const fail = (code: string, message?: string, hint?: string): RpcResult => ({
   data: null,
-  error: { code, ...(message ? { message } : {}) },
+  error: { code, ...(message ? { message } : {}), ...(hint ? { hint } : {}) },
 });
 
 function fakeClient(rpcResult: RpcResult = ok(null)) {
@@ -522,7 +522,11 @@ describe("Organization admin mutations (#75)", () => {
       expect(rpc).not.toHaveBeenCalled();
 
       const { client: dbFailClient } = fakeClient(
-        fail("23514", "end_date harus setelah atau sama dengan start_date"),
+        fail(
+          "23514",
+          "end_date harus setelah atau sama dengan start_date",
+          "end_date_before_start_date",
+        ),
       );
       await expect(
         updateOrganizationPeriod(dbFailClient, PERIOD_ID, {
@@ -532,6 +536,27 @@ describe("Organization admin mutations (#75)", () => {
         code: "VALIDATION_ERROR",
         details: { fieldErrors: { end_date: expect.any(Array) } },
       });
+    });
+
+    it("requires both 23514 and the date hint to map end_date", async () => {
+      const call = (result: RpcResult) =>
+        updateOrganizationPeriod(fakeClient(result).client, PERIOD_ID, {
+          end_date: "2026-01-01",
+        });
+
+      const stale = await call(
+        fail("23514", "end_date harus setelah atau sama dengan start_date"),
+      ).catch((e: unknown) => e);
+      expect(stale).toBeInstanceOf(AppError);
+      expect((stale as AppError).code).toBe("VALIDATION_ERROR");
+      expect((stale as AppError).details.fieldErrors).toBeUndefined();
+
+      const wrongCode = await call(
+        fail("P0001", "x", "end_date_before_start_date"),
+      ).catch((e: unknown) => e);
+      expect(wrongCode).toBeInstanceOf(AppError);
+      expect((wrongCode as AppError).code).toBe("CONFLICT");
+      expect((wrongCode as AppError).details.fieldErrors).toBeUndefined();
     });
 
     it("updates, activates, ends, and deletes a period with error mapping", async () => {
@@ -763,7 +788,11 @@ describe("Organization admin mutations (#75)", () => {
 
     it("maps D24 missing department check violation (23514) to department_id field_errors", async () => {
       const { client } = fakeClient(
-        fail("23514", "Posisi level MEMBER wajib memiliki departemen"),
+        fail(
+          "23514",
+          "Posisi level MEMBER wajib memiliki departemen",
+          "position_department_required",
+        ),
       );
       await expect(
         assignMembershipHistory(client, {
@@ -784,6 +813,31 @@ describe("Organization admin mutations (#75)", () => {
           },
         },
       });
+    });
+
+    it("requires both 23514 and the department hint to map department_id", async () => {
+      const call = (result: RpcResult) =>
+        assignMembershipHistory(fakeClient(result).client, {
+          member_id: MEMBER_ID,
+          organization_period_id: PERIOD_ID,
+          department_id: null,
+          position_id: POS_ID,
+          start_date: "2026-08-15",
+        });
+
+      const stale = await call(
+        fail("23514", "Posisi level MEMBER wajib memiliki departemen"),
+      ).catch((e: unknown) => e);
+      expect(stale).toBeInstanceOf(AppError);
+      expect((stale as AppError).code).toBe("VALIDATION_ERROR");
+      expect((stale as AppError).details.fieldErrors).toBeUndefined();
+
+      const wrongCode = await call(
+        fail("P0001", "x", "position_department_required"),
+      ).catch((e: unknown) => e);
+      expect(wrongCode).toBeInstanceOf(AppError);
+      expect((wrongCode as AppError).code).toBe("CONFLICT");
+      expect((wrongCode as AppError).details.fieldErrors).toBeUndefined();
     });
 
     it("ends a membership placement and handles notes semantics (omit vs clear vs update)", async () => {
@@ -831,7 +885,13 @@ describe("Organization admin mutations (#75)", () => {
     it("maps end_date < start_date (23514), missing row (P0002), and unexpected payload (503)", async () => {
       await expect(
         endMembershipHistory(
-          fakeClient(fail("23514", "end_date harus setelah atau sama dengan start_date")).client,
+          fakeClient(
+            fail(
+              "23514",
+              "end_date harus setelah atau sama dengan start_date",
+              "end_date_before_start_date",
+            ),
+          ).client,
           HISTORY_ID,
           { end_date: "2026-08-01" },
         ),

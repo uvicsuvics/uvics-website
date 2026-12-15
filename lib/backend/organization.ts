@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/admin";
 import type { Database } from "@/types/database";
-import { AppError, databaseError } from "./errors";
+import { AppError, databaseError, DB_ERROR_HINT } from "./errors";
 import { calendarDateSchema, datetimeSchema, slugSchema } from "./validation";
 
 type Client = SupabaseClient<Database>;
@@ -327,7 +327,7 @@ function parseOutput<T extends z.ZodType>(schema: T, raw: unknown): z.output<T> 
 }
 
 function handleRpcError(
-  error: { code?: string; message?: string },
+  error: { code?: string; hint?: string },
   options: { slugUnique?: boolean } = {},
 ): never {
   if (options.slugUnique && error.code === "23505") {
@@ -336,12 +336,12 @@ function handleRpcError(
     });
   }
   if (error.code === "23514") {
-    if (error.message?.includes("wajib memiliki departemen")) {
+    if (error.hint === DB_ERROR_HINT.POSITION_DEPARTMENT_REQUIRED) {
       throw new AppError("VALIDATION_ERROR", {
         fieldErrors: { department_id: [NON_CORE_DEPARTMENT_MESSAGE] },
       });
     }
-    if (error.message?.includes("end_date harus setelah atau sama dengan start_date")) {
+    if (error.hint === DB_ERROR_HINT.END_DATE_BEFORE_START_DATE) {
       throw new AppError("VALIDATION_ERROR", {
         fieldErrors: { end_date: [END_DATE_ORDER_MESSAGE] },
       });
