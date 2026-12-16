@@ -18,11 +18,12 @@ type PaginationProps = PaginationBaseProps &
   );
 
 const NAV_BUTTON_CLASS =
-  'flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 text-sm font-medium bg-white rounded-lg border border-gray-200 shadow-2xs cursor-pointer transition-colors duration-200 ease-standard';
+  'flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 text-sm font-medium bg-white rounded-lg border border-gray-200 shadow-2xs cursor-pointer transition-colors duration-200 ease-standard dark:bg-admin-field dark:border-admin-line-strong';
 const ARROW_CLASS =
-  'text-gray-700 hover:bg-primary-50 hover:text-primary hover:border-primary-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-gray-700 disabled:hover:border-gray-200';
-const PAGE_CLASS = 'text-gray-700 hover:bg-primary-50 hover:text-primary hover:border-primary-100';
-const CURRENT_CLASS = 'font-semibold text-white bg-primary border-primary';
+  'text-gray-700 hover:bg-primary-50 hover:text-primary hover:border-primary-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-gray-700 disabled:hover:border-gray-200 dark:text-admin-ink-soft dark:hover:bg-admin-raised dark:hover:text-admin-ink dark:hover:border-admin-line-strong';
+const PAGE_CLASS =
+  'text-gray-700 hover:bg-primary-50 hover:text-primary hover:border-primary-100 dark:text-admin-ink-soft dark:hover:bg-admin-raised dark:hover:text-admin-ink dark:hover:border-admin-line-strong';
+const CURRENT_CLASS = 'font-semibold text-white bg-primary border-primary dark:bg-admin-brand dark:border-admin-brand';
 
 /** Nomor halaman dengan elipsis: 1 … (aktif-1) aktif (aktif+1) … total. */
 function getPageItems(currentPage: number, totalPages: number): (number | 'ellipsis')[] {

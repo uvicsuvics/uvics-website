@@ -8,6 +8,7 @@
  *   4. View detail (admin-only, semua kolom)
  *   5. Review registration (status + admin_notes) via SQL RPC (D13)
  *   6. Convert ACCEPTED → Member ACTIVE via SQL RPC (D12, D13)
+ *   7. Pilihan form konversi: periode, posisi, departemen (#78)
  *
  * Privacy (BACKEND_CONVENTIONS §DTO):
  *   admin_notes, NIM, email, phone, motivation, experience
@@ -91,6 +92,10 @@ export type ReviewRegistrationInput = z.infer<
 export type ConvertRegistrationInput = z.infer<
   typeof convertRegistrationInputSchema
 >;
+export type PlacementOptions = Awaited<ReturnType<typeof listPlacementOptions>>;
+export type DepartmentOption = Awaited<
+  ReturnType<typeof listDepartmentOptions>
+>[number];
 
 // ============================================================
 // Proyeksi Field
@@ -159,6 +164,39 @@ export async function getAdminRegistrationById(client: Client, id: string) {
   if (!data) throw new AppError("NOT_FOUND");
 
   return data;
+}
+
+/** Periode yang belum berakhir dan posisi aktif: hanya nilai yang diterima RPC konversi. */
+export async function listPlacementOptions(client: Client) {
+  const [periods, positions] = await Promise.all([
+    client
+      .from("organization_periods")
+      .select("id,name,start_date,end_date,status")
+      .in("status", ["UPCOMING", "ACTIVE"])
+      .order("start_date"),
+    client
+      .from("positions")
+      .select("id,name,level")
+      .eq("active", true)
+      .order("display_order")
+      .order("name"),
+  ]);
+  const error = periods.error ?? positions.error;
+  if (error) databaseError(error);
+
+  return { periods: periods.data ?? [], positions: positions.data ?? [] };
+}
+
+/** Departemen aktif dan nonaktif; yang nonaktif hanya untuk nama pilihan pendaftar lama. */
+export async function listDepartmentOptions(client: Client) {
+  const { data, error } = await client
+    .from("departments")
+    .select("id,name,active")
+    .order("display_order")
+    .order("name");
+  if (error) databaseError(error);
+
+  return data ?? [];
 }
 
 // ============================================================

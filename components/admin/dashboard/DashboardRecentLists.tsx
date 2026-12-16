@@ -6,7 +6,9 @@ import type {
   RecentRegistrationRow,
 } from "@/lib/backend/dashboard";
 import { toFailure } from "@/lib/backend/errors";
+import type { RegistrationReviewStatus } from "@/lib/backend/registration-review";
 import { formatDate, formatDateTime } from "@/lib/format/date";
+import { REGISTRATION_STATUS_LABELS } from "@/lib/format/labels";
 import { DashboardEmptyState } from "./DashboardEmptyState";
 
 interface ListItem {
@@ -98,13 +100,6 @@ export function DashboardAuditActivity({ load }: { load: () => Promise<AuditActi
   );
 }
 
-const REGISTRATION_STATUS_LABELS: Record<string, string> = {
-  SUBMITTED: "Baru masuk",
-  UNDER_REVIEW: "Sedang ditinjau",
-  ACCEPTED: "Diterima",
-  REJECTED: "Ditolak",
-};
-
 /** Lima pendaftaran terbaru: nama, status, dan waktu kirim. */
 export function DashboardRecentRegistrations({
   load,
@@ -123,7 +118,7 @@ export function DashboardRecentRegistrations({
       toItem={(row) => ({
         id: row.id,
         title: row.full_name,
-        subtitle: REGISTRATION_STATUS_LABELS[row.status] ?? row.status,
+        subtitle: REGISTRATION_STATUS_LABELS[row.status as RegistrationReviewStatus] ?? row.status,
         time: { value: row.submitted_at, label: formatDateTime(row.submitted_at) },
       })}
     />
