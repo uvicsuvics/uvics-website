@@ -1,3 +1,4 @@
+import type { RegistrationReviewStatus } from '@/lib/backend/registration-review';
 import type { ContentStatus } from '@/types/cms';
 import type { CompetitionStatus } from '@/types/competition';
 import type { EventStatus } from '@/types/event';
@@ -30,6 +31,13 @@ export const CONTENT_STATUS_LABELS: Record<ContentStatus, string> = {
   DRAFT: 'Draf',
   PUBLISHED: 'Terbit',
   ARCHIVED: 'Diarsipkan',
+};
+
+export const REGISTRATION_STATUS_LABELS: Record<RegistrationReviewStatus, string> = {
+  SUBMITTED: 'Baru masuk',
+  UNDER_REVIEW: 'Sedang ditinjau',
+  ACCEPTED: 'Diterima',
+  REJECTED: 'Ditolak',
 };
 
 export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {

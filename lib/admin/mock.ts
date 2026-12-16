@@ -5,8 +5,11 @@ import {
   MOCK_ADMIN,
   MOCK_AUDIT_LOGS,
   MOCK_COMPETITIONS,
+  MOCK_DEPARTMENTS,
   MOCK_MEMBERS,
   MOCK_PAGES,
+  MOCK_PERIODS,
+  MOCK_POSITIONS,
   MOCK_PROGRAMS,
   MOCK_REGISTRATIONS,
   MOCK_SETTINGS,
@@ -33,6 +36,9 @@ const TABLES: Record<string, readonly Row[]> = {
   website_settings: MOCK_SETTINGS,
   members: MOCK_MEMBERS,
   registrations: MOCK_REGISTRATIONS,
+  organization_periods: MOCK_PERIODS,
+  positions: MOCK_POSITIONS,
+  departments: MOCK_DEPARTMENTS,
   achievements: MOCK_ACHIEVEMENTS,
   competitions: MOCK_COMPETITIONS,
   audit_logs: MOCK_AUDIT_LOGS,
@@ -50,15 +56,16 @@ function compare(a: Row, b: Row, sorts: Sort[]): number {
 
 /**
  * Query builder baca-saja yang meniru subset PostgREST yang dipakai halaman admin:
- * select (kolom diabaikan; baris mock hanya memuat kolom yang dibaca), eq, in, is, order,
- * limit, single/maybeSingle, dan head count.
+ * select (kolom diabaikan; baris mock hanya memuat kolom yang dibaca), eq, in, is, or (ilike),
+ * order, limit, range, single/maybeSingle, dan count.
  */
 function query(table: string) {
   let rows = [...(TABLES[table] ?? [])];
   const sorts: Sort[] = [];
-  let max = Infinity;
+  let start = 0;
+  let end = Infinity;
   let head = false;
-  const result = () => [...rows].sort((a, b) => compare(a, b, sorts)).slice(0, max);
+  const result = () => [...rows].sort((a, b) => compare(a, b, sorts)).slice(start, end);
 
   const builder = {
     select(_columns?: string, options?: { head?: boolean }) {
@@ -77,12 +84,28 @@ function query(table: string) {
       rows = rows.filter((row) => (row[column] ?? null) === value);
       return builder;
     },
+    /** Hanya bentuk `kolom.ilike.%kata%` yang dipisah koma. */
+    or(filters: string) {
+      const terms = filters.split(",").map((filter) => {
+        const [column, , ...pattern] = filter.split(".");
+        return [column, pattern.join(".").slice(1, -1).toLowerCase()];
+      });
+      rows = rows.filter((row) =>
+        terms.some(([column, term]) => String(row[column] ?? "").toLowerCase().includes(term)),
+      );
+      return builder;
+    },
     order(column: string, options?: { ascending?: boolean }) {
       sorts.push({ column, ascending: options?.ascending ?? true });
       return builder;
     },
     limit(count: number) {
-      max = count;
+      end = count;
+      return builder;
+    },
+    range(from: number, to: number) {
+      start = from;
+      end = to + 1;
       return builder;
     },
     async maybeSingle() {
@@ -93,14 +116,18 @@ function query(table: string) {
       return row ? { data: row, error: null } : { data: null, error: { code: "PGRST116" } };
     },
     then<A, B = never>(
-      resolve?: ((value: { data: Row[] | null; count: number; error: null }) => A) | null,
+      resolve?:
+        | ((value: { data: Row[] | null; count: number; error: { code: string } | null }) => A)
+        | null,
       reject?: ((reason: unknown) => B) | null,
     ) {
-      const data = result();
-      return Promise.resolve({ data: head ? null : data, count: data.length, error: null }).then(
-        resolve,
-        reject,
-      );
+      // PostgREST menolak offset di luar jumlah baris (416), kecuali offset 0.
+      const outside = start > 0 && start >= rows.length;
+      return Promise.resolve({
+        data: head || outside ? null : result(),
+        count: rows.length,
+        error: outside ? { code: "PGRST103" } : null,
+      }).then(resolve, reject);
     },
   };
   return builder;
@@ -133,6 +160,6 @@ export function adminMockClient(): SupabaseClient<Database> {
       }),
     },
   };
-  // shortcut: hanya subset query yang dipakai Dashboard, Halaman, Program, dan Pengaturan; tambah metode saat modul admin lain memakai mode mock.
+  // shortcut: hanya subset query yang dipakai Dashboard, Halaman, Program, Pendaftaran, dan Pengaturan; tambah metode saat modul admin lain memakai mode mock.
   return client as unknown as SupabaseClient<Database>;
 }

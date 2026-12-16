@@ -169,7 +169,7 @@ Dependency, keputusan baru (DECISIONS.md), hal yang belum diuji.
 
 Untuk menguji desain halaman admin tanpa data di Supabase, jalankan `npm run dev:mock` (sama dengan `npm run dev` ditambah `ADMIN_MOCK_DATA=1`).
 
-- Dashboard, Halaman, Program, dan Pengaturan Website membaca data contoh dari `data/mock/admin.ts`.
+- Dashboard, Halaman, Program, Pendaftaran, dan Pengaturan Website membaca data contoh dari `data/mock/admin.ts`.
 - Login admin tetap memakai Supabase seperti biasa; mode mock hanya mengganti sumber data, bukan guard.
 - Simpan, terbitkan, dan arsipkan ditolak dengan pesan "Mode mock: perubahan tidak disimpan." Tidak ada yang ditulis ke database.
 - Flag diabaikan bila `NODE_ENV=production` (`next build`, `next start`, Vercel).

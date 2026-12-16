@@ -158,22 +158,88 @@ export const MOCK_MEMBERS: Pick<Tables<"members">, "id" | "status" | "deleted_at
   { id: id(4, 999), status: "ACTIVE", deleted_at: at(10) },
 ];
 
-type Registration = Pick<Tables<"registrations">, "id" | "full_name" | "status" | "submitted_at" | "created_at">;
-const REGISTRANTS: [string, Registration["status"]][] = [
+export const MOCK_PERIODS: Pick<Tables<"organization_periods">, "id" | "name" | "start_date" | "end_date" | "status">[] = [
+  { id: id(11, 1), name: "2025/2026", start_date: "2025-08-01", end_date: "2026-07-31", status: "ENDED" },
+  { id: id(11, 2), name: "2026/2027", start_date: "2026-08-01", end_date: "2027-07-31", status: "ACTIVE" },
+  { id: id(11, 3), name: "2027/2028", start_date: "2027-08-01", end_date: "2028-07-31", status: "UPCOMING" },
+];
+
+export const MOCK_POSITIONS: Pick<Tables<"positions">, "id" | "name" | "level" | "active" | "display_order">[] = [
+  ["Advisor", "ADVISOR", true],
+  ["President", "CORE", true],
+  ["Secretary", "CORE", true],
+  ["Koordinator Departemen", "COORDINATOR", true],
+  ["Anggota", "MEMBER", true],
+  ["Wakil Ketua (nonaktif)", "CORE", false],
+].map(([name, level, active], n) => ({
+  id: id(12, n),
+  name: name as string,
+  level: level as string,
+  active: active as boolean,
+  display_order: n,
+}));
+
+export const MOCK_DEPARTMENTS: Pick<Tables<"departments">, "id" | "name" | "active" | "display_order">[] = [
+  ["Web Development", true],
+  ["Data Science", true],
+  ["UI/UX Design", true],
+  ["Robotika (nonaktif)", false],
+].map(([name, active], n) => ({
+  id: id(13, n),
+  name: name as string,
+  active: active as boolean,
+  display_order: n,
+}));
+
+const REGISTRANTS: [string, Tables<"registrations">["status"]][] = [
   ["Gabriella Theresia Wenas", "SUBMITTED"],
   ["Christopher Immanuel Pangemanan Rumengan", "UNDER_REVIEW"],
   ["Nadia Kalalo", "SUBMITTED"],
   ["Rafael Sumampouw", "ACCEPTED"],
   ["Josephine Mandagi", "REJECTED"],
   ["Kevin Lumowa", "UNDER_REVIEW"],
+  ["Contoh Sudah Dikonversi", "ACCEPTED"],
+  // Baris tambahan agar daftar melewati satu halaman (20 baris).
+  ...Array.from({ length: 18 }, (_, n): [string, string] => [
+    `Pendaftar Contoh ${n + 1}`,
+    ["SUBMITTED", "UNDER_REVIEW", "ACCEPTED", "REJECTED"][n % 4],
+  ]),
 ];
-export const MOCK_REGISTRATIONS: Registration[] = REGISTRANTS.map(([full_name, status], n) => ({
-  id: id(6, n),
-  full_name,
-  status,
-  submitted_at: at(n * 7 + 1),
-  created_at: at(n * 7 + 1),
-}));
+
+/** Pendaftar sintetis: NIM, email, dan telepon bukan milik siapa pun. */
+export const MOCK_REGISTRATIONS: Tables<"registrations">[] = REGISTRANTS.map(([full_name, status], n) => {
+  const submitted = at(n * 7 + 1);
+  const decided = at(n * 7);
+  // Baris kelipatan tiga tanpa jawaban opsional agar state "Tidak diisi" ikut teruji.
+  const complete = n % 3 !== 2;
+  return {
+    id: id(6, n),
+    full_name,
+    nim: `MOCK-${String(n + 1).padStart(3, "0")}`,
+    email: `pendaftar${n + 1}@example.invalid`,
+    phone: `+62812000000${String(n + 1).padStart(2, "0")}`,
+    faculty: "Fakultas Ilmu Komputer",
+    study_program: n % 2 ? "Sistem Informasi" : "Informatika",
+    batch: 2024 + (n % 3),
+    preferred_department_id: complete ? MOCK_DEPARTMENTS[n % MOCK_DEPARTMENTS.length].id : null,
+    skills: complete ? "React, TypeScript, dan dasar SQL" : null,
+    experience: complete ? "Panitia seminar kampus dan proyek kelas pemrograman web." : null,
+    motivation: complete
+      ? "Saya ingin belajar membangun produk bersama tim.\n\nSaya juga ingin ikut lomba pemrograman dan membantu kegiatan belajar bersama."
+      : null,
+    portfolio_url: complete ? `https://example.invalid/portofolio/pendaftar-${n + 1}` : null,
+    photo: null,
+    status,
+    admin_notes: status === "SUBMITTED" ? null : "Contoh catatan: wawancara dijadwalkan bersama koordinator.",
+    consent_at: submitted,
+    submitted_at: submitted,
+    created_at: submitted,
+    accepted_at: status === "ACCEPTED" ? decided : null,
+    rejected_at: status === "REJECTED" ? decided : null,
+    converted_member_id: full_name === "Contoh Sudah Dikonversi" ? id(4, 1) : null,
+    updated_at: status === "SUBMITTED" ? submitted : decided,
+  };
+});
 
 type Achievement = Pick<Tables<"achievements">, "id" | "title" | "ranking" | "achievement_date" | "publication_status">;
 export const MOCK_ACHIEVEMENTS: Achievement[] = [

@@ -32,7 +32,7 @@ test("guest routes, form validation, and responsive public/admin shells", async 
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Uvics Logo" })).toBeVisible();
 });
-test("guest routes: admin CMS modules redirect to login", async ({ page }) => {
+test("guest routes: admin modules redirect to login", async ({ page }) => {
   for (const path of [
     "/admin/pages",
     "/admin/pages/new",
@@ -40,6 +40,9 @@ test("guest routes: admin CMS modules redirect to login", async ({ page }) => {
     "/admin/programs",
     "/admin/programs/new",
     "/admin/settings",
+    "/admin/registrations",
+    "/admin/registrations?status=SUBMITTED&page=2",
+    "/admin/registrations/00000000-0000-4000-8000-000000000601",
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/admin\/login$/);

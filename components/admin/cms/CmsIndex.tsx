@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { FileText, Search, SearchX } from "lucide-react";
+import { FileText, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Input } from "@/components/ui/Input";
 import {
   CMS_LIST_LIMIT,
   cmsPublicHref,
@@ -13,10 +12,11 @@ import {
 import { formatDate, toWitaDate } from "@/lib/format/date";
 import { CONTENT_STATUS_LABELS } from "@/lib/format/labels";
 import { cn, listHref } from "@/lib/utils";
-import { CONTENT_STATUSES, type ContentStatus } from "@/types/cms";
+import type { ContentStatus } from "@/types/cms";
 import { CmsRowActions } from "./CmsRowActions";
 import { bindStatusAction, type StatusMutation } from "./CmsStatusAction";
 import { ContentStatusBadge } from "./ContentStatusBadge";
+import { ListSearch, StatusTabs } from "./ListFilters";
 
 export interface CmsRow {
   id: string;
@@ -99,56 +99,22 @@ export function CmsIndex({
           </h2>
           <p className="mt-0.5 text-xs text-admin-ink-subtle">{`${rows.length} ${noun}`}</p>
         </div>
-        {/* GET tanpa tombol: Enter mengirim form (implicit submission), tetap jalan tanpa JS. */}
-        <form role="search" action={basePath} className="relative sm:w-72">
-          {status ? <input type="hidden" name="status" value={status} /> : null}
-          <label htmlFor={`${noun}-search`} className="sr-only">
-            Cari judul atau slug
-          </label>
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-admin-ink-subtle"
-          />
-          <Input
-            id={`${noun}-search`}
-            type="search"
-            name="search"
-            defaultValue={search}
-            placeholder="Cari judul atau slug"
-            className="h-11 border-admin-line pl-9 text-sm shadow-none sm:h-10"
-          />
-        </form>
+        <ListSearch
+          id={`${noun}-search`}
+          basePath={basePath}
+          label="Cari judul atau slug"
+          status={status}
+          search={search}
+        />
       </div>
 
-      <nav
-        aria-label="Filter status"
-        className="flex gap-5 overflow-x-auto whitespace-nowrap border-b border-admin-line px-4 sm:px-5"
-      >
-        {[undefined, ...CONTENT_STATUSES].map((value) => {
-          const active = value === status;
-          return (
-            <Link
-              key={value ?? "ALL"}
-              href={listHref(basePath, { status: value, search })}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "inline-flex h-11 shrink-0 items-center gap-2 border-b-2 border-transparent text-sm font-semibold text-admin-ink-muted hover:text-admin-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-admin-focus",
-                active && "border-admin-brand text-admin-brand-ink hover:text-admin-brand-ink",
-              )}
-            >
-              {value ? CONTENT_STATUS_LABELS[value] : "Semua"}
-              <span
-                className={cn(
-                  "min-w-5 rounded-full bg-admin-raised px-1.5 text-center text-xs",
-                  active && "bg-admin-brand-soft text-admin-brand-ink",
-                )}
-              >
-                {counts[value ?? "ALL"]}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
+      <StatusTabs
+        basePath={basePath}
+        labels={CONTENT_STATUS_LABELS}
+        status={status}
+        search={search}
+        counts={counts}
+      />
 
       {rows.length >= CMS_LIST_LIMIT ? (
         <p className="border-b border-admin-line bg-admin-sunken px-4 py-3 text-sm text-admin-ink-soft sm:px-5 dark:bg-admin-raised/40">

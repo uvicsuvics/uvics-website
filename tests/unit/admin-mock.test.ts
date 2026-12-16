@@ -22,6 +22,12 @@ import {
 } from "@/lib/backend/dashboard";
 import { getAdminPage, listAdminPages } from "@/lib/backend/pages";
 import { getAdminProgram, listAdminPrograms } from "@/lib/backend/programs";
+import {
+  getAdminRegistrationById,
+  listAdminRegistrations,
+  listDepartmentOptions,
+  listPlacementOptions,
+} from "@/lib/backend/registration-review";
 import { listAdminSettings } from "@/lib/backend/settings";
 
 const realClient = { real: true };
@@ -136,6 +142,48 @@ describe("data mock lolos fungsi backend dan DTO asli", () => {
     const form = settingsToForm(await listAdminSettings(client));
     expect(Object.entries(form).filter(([, value]) => value === "")).toEqual([]);
     expect(form.registration_open).toBe(true);
+  });
+
+  it("pendaftaran: pagination, filter, dan pencarian mengikuti kontrak listing", async () => {
+    const first = await listAdminRegistrations(client, {});
+    const { total_items, total_pages } = first.pagination;
+    expect(first.items).toHaveLength(20);
+    expect(total_pages).toBeGreaterThan(1);
+    const last = await listAdminRegistrations(client, { page: total_pages });
+    expect(last.items).toHaveLength(total_items - 20 * (total_pages - 1));
+    await expect(listAdminRegistrations(client, { page: total_pages + 1 })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+
+    const rejected = await listAdminRegistrations(client, { status: "REJECTED" });
+    expect(rejected.items.every((item) => item.status === "REJECTED")).toBe(true);
+    expect(rejected.pagination.total_items).toBeLessThan(total_items);
+
+    const { full_name, nim } = first.items[3];
+    const byName = await listAdminRegistrations(client, { search: full_name.toLowerCase() });
+    expect(byName.items.map((item) => item.nim)).toContain(nim);
+    expect((await listAdminRegistrations(client, { search: nim })).items).toHaveLength(1);
+    expect((await listAdminRegistrations(client, { search: "tidak-ada", page: 1 })).items).toEqual([]);
+    // Titik memisahkan kolom dan operator PostgREST, tetapi sah di dalam kata kunci.
+    expect((await listAdminRegistrations(client, { search: "S.Kom" })).items).toEqual([]);
+  });
+
+  it("pendaftaran: detail tiap keadaan dan pilihan konversi tersedia", async () => {
+    const { items } = await listAdminRegistrations(client, { page_size: 100 });
+    const details = await Promise.all(items.map(({ id }) => getAdminRegistrationById(client, id)));
+    expect(new Set(details.map((item) => item.status))).toEqual(
+      new Set(["SUBMITTED", "UNDER_REVIEW", "ACCEPTED", "REJECTED"]),
+    );
+    expect(details.some((item) => item.converted_member_id)).toBe(true);
+    expect(details.some((item) => item.status === "ACCEPTED" && !item.converted_member_id)).toBe(true);
+    expect(details.every((item) => item.email.endsWith("@example.invalid"))).toBe(true);
+
+    const { periods, positions } = await listPlacementOptions(client);
+    expect(periods.map((period) => period.status)).not.toContain("ENDED");
+    expect(periods.length).toBeGreaterThan(0);
+    expect(positions.map((position) => position.level)).toEqual(expect.arrayContaining(["CORE", "MEMBER"]));
+    const departments = await listDepartmentOptions(client);
+    expect(new Set(departments.map((department) => department.active))).toEqual(new Set([true, false]));
   });
 
   it("dashboard: KPI dan widget berisi data", async () => {

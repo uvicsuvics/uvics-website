@@ -7,6 +7,8 @@ import {
   convertRegistrationToMember,
   getAdminRegistrationById,
   listAdminRegistrations,
+  listDepartmentOptions,
+  listPlacementOptions,
   registrationFilterSchema,
   rejectRegistration,
   reviewRegistration,
@@ -31,6 +33,7 @@ function fakeClient(result: {
     "from",
     "select",
     "eq",
+    "in",
     "ilike",
     "or",
     "order",
@@ -240,6 +243,32 @@ describe("admin registration queries", () => {
     await expect(
       getAdminRegistrationById(clientInvalidId, "invalid-uuid"),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("pilihan form konversi", () => {
+  it("hanya periode yang belum berakhir dan posisi aktif, kolom seperlunya", async () => {
+    const { client, calls } = fakeClient({ data: [], error: null, count: null });
+    expect(await listPlacementOptions(client)).toEqual({ periods: [], positions: [] });
+    expect(calls).toContainEqual(["from", ["organization_periods"]]);
+    expect(calls).toContainEqual(["select", ["id,name,start_date,end_date,status"]]);
+    expect(calls).toContainEqual(["in", ["status", ["UPCOMING", "ACTIVE"]]]);
+    expect(calls).toContainEqual(["from", ["positions"]]);
+    expect(calls).toContainEqual(["select", ["id,name,level"]]);
+    expect(calls).toContainEqual(["eq", ["active", true]]);
+  });
+
+  it("departemen membawa penanda aktif agar nama pilihan lama tetap terbaca", async () => {
+    const { client, calls } = fakeClient({ data: [], error: null, count: null });
+    expect(await listDepartmentOptions(client)).toEqual([]);
+    expect(calls).toContainEqual(["from", ["departments"]]);
+    expect(calls).toContainEqual(["select", ["id,name,active"]]);
+  });
+
+  it("galat database menjadi AppError", async () => {
+    const denied = { data: null, error: { code: "42501", message: "permission denied" }, count: null };
+    await expect(listPlacementOptions(fakeClient(denied).client)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(listDepartmentOptions(fakeClient(denied).client)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
 
