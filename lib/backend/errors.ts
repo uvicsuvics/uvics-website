@@ -1,3 +1,9 @@
+/** Penanda stabil di `hint` error RPC harus sama dengan nilai `hint` di migration (#110). */
+export const DB_ERROR_HINT = {
+  POSITION_DEPARTMENT_REQUIRED: "position_department_required",
+  END_DATE_BEFORE_START_DATE: "end_date_before_start_date",
+} as const;
+
 export const ERROR_STATUS = {
   VALIDATION_ERROR: 422,
   UNAUTHENTICATED: 401,

@@ -99,6 +99,7 @@ declare
   r_auth uuid;
   result jsonb;
   v_member_id uuid;
+  v_hint text;
   audit_count int;
   history_count int;
   convert_sql constant text := 'select public.admin_convert_registration_to_member(%L, %L, %L, %L, %L)';
@@ -301,6 +302,10 @@ begin
       );
       raise exception 'TEST 8B GAGAL: posisi non-inti (%) tanpa departemen seharusnya ditolak', p_noncore;
     exception when check_violation then
+      get stacked diagnostics v_hint = pg_exception_hint;
+      if v_hint is distinct from 'position_department_required' then
+        raise exception 'TEST 8B GAGAL: harus hint "position_department_required", dapat "%"', v_hint;
+      end if;
       if sqlerrm not like '%wajib memiliki departemen%' then
         raise exception 'TEST 8B GAGAL: pesan error tidak sesuai: %', sqlerrm;
       end if;

@@ -23,7 +23,7 @@ import { z } from "zod";
 
 import type { Database } from "@/types/database";
 import { normalizeSearch, optional, parseQuery, rangeOf } from "./content";
-import { AppError, databaseError } from "./errors";
+import { AppError, databaseError, DB_ERROR_HINT } from "./errors";
 import { registrationStatusSchema } from "./membership";
 import { calendarDateSchema, paginationMeta, paginationSchema } from "./validation";
 
@@ -233,7 +233,7 @@ export async function convertRegistrationToMember(client: Client, raw: unknown) 
   if (error) {
     if (
       error.code === "23514" &&
-      error.message?.includes("wajib memiliki departemen")
+      error.hint === DB_ERROR_HINT.POSITION_DEPARTMENT_REQUIRED
     ) {
       throw new AppError("VALIDATION_ERROR", {
         fieldErrors: {

@@ -24,6 +24,24 @@ begin
   raise exception '% GAGAL: harus %, tetapi berhasil', label, code;
 end$$;
 
+-- Jalankan p_sql dan pastikan SQLSTATE 23514 disertai penanda yang tepat.
+create function pg_temp.expect_check_hint(p_sql text, p_hint text, p_label text) returns void
+language plpgsql as $$
+declare
+  v_hint text;
+begin
+  begin
+    execute p_sql;
+  exception when check_violation then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from p_hint then
+      raise exception '% GAGAL: harus 23514 dengan hint "%", dapat "%"', p_label, p_hint, v_hint;
+    end if;
+    return;
+  end;
+  raise exception '% GAGAL: harus 23514, tetapi berhasil', p_label;
+end$$;
+
 do $$
 declare
   d uuid;
@@ -361,9 +379,9 @@ begin
   end if;
 
   -- end_date < start_date, tanggal invalid, dan whitespace-only (\t\n) ditolak (23514)
-  perform pg_temp.expect_error(
+  perform pg_temp.expect_check_hint(
     'select public.admin_create_organization_period(''{"name":"Bad","start_date":"2026-08-01","end_date":"2025-07-31"}''::jsonb)',
-    '23514', 'TEST H create period end_date < start_date');
+    'end_date_before_start_date', 'TEST H create period end_date < start_date');
   perform pg_temp.expect_error(
     'select public.admin_create_organization_period(''{"name":"Bad","start_date":"2026-02-30","end_date":"2026-07-31"}''::jsonb)',
     '23514', 'TEST H create period invalid calendar date');
@@ -391,9 +409,9 @@ begin
   end if;
 
   -- Update period end_date < start_date -> 23514; missing ID -> P0002 (mendahului validasi patch)
-  perform pg_temp.expect_error(
+  perform pg_temp.expect_check_hint(
     format('select public.admin_update_organization_period(%L, ''{"end_date":"2025-07-01"}''::jsonb)', p_new),
-    '23514', 'TEST H update period end_date < start_date');
+    'end_date_before_start_date', 'TEST H update period end_date < start_date');
   perform pg_temp.expect_error(
     'select public.admin_update_organization_period(gen_random_uuid(), ''null''::jsonb)',
     'P0002', 'TEST H update missing period');
@@ -657,7 +675,7 @@ begin
     'P0001', 'TEST K demote CORE position with department-less history');
 
   -- D24: posisi non-inti tanpa departemen ditolak (23514)
-  perform pg_temp.expect_error(
+  perform pg_temp.expect_check_hint(
     format('select public.admin_assign_membership_history(%L::jsonb)', jsonb_build_object(
       'member_id', v_member_active,
       'organization_period_id', p_new,
@@ -665,10 +683,10 @@ begin
       'position_id', pos_coord,
       'start_date', '2025-08-15'
     )),
-    '23514', 'TEST K assign non-core without department');
+    'position_department_required', 'TEST K assign non-core without department');
 
   -- end_date < start_date ditolak (23514)
-  perform pg_temp.expect_error(
+  perform pg_temp.expect_check_hint(
     format('select public.admin_assign_membership_history(%L::jsonb)', jsonb_build_object(
       'member_id', v_member_active,
       'organization_period_id', p_new,
@@ -677,7 +695,7 @@ begin
       'start_date', '2025-09-10',
       'end_date', '2025-09-01'
     )),
-    '23514', 'TEST K assign end_date < start_date');
+    'end_date_before_start_date', 'TEST K assign end_date < start_date');
 
   -- Validasi bisnis lain: periode ENDED, tanggal di luar periode, dept/pos nonaktif, member inactive/deleted
   perform pg_temp.expect_error(
@@ -788,9 +806,9 @@ begin
   perform pg_temp.expect_error(
     format('select public.admin_end_membership_history(%L, ''2025-12-31''::date, repeat(''x'', 2001))', h_coord),
     '23514', 'TEST K end placement notes >2000');
-  perform pg_temp.expect_error(
+  perform pg_temp.expect_check_hint(
     format('select public.admin_end_membership_history(%L, ''2025-08-31''::date)', h_coord),
-    '23514', 'TEST K end placement before start_date');
+    'end_date_before_start_date', 'TEST K end placement before start_date');
   perform pg_temp.expect_error(
     format('select public.admin_end_membership_history(%L, ''2027-01-01''::date)', h_coord),
     'P0001', 'TEST K end placement after period end_date');
