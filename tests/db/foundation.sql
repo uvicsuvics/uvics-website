@@ -48,6 +48,7 @@ set local role anon;
 do $$begin
  begin perform public.has_active_admin_session();raise exception 'anon RPC allowed';exception when insufficient_privilege then null;end;
  begin perform id from public.admins;raise exception 'anon table allowed';exception when insufficient_privilege then null;end;
+ begin perform id from public.audit_logs;raise exception 'anon audit allowed';exception when insufficient_privilege then null;end;
 end$$;
 reset role;
 -- Audit and mutation use the same transaction, including exception rollback.

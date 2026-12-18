@@ -9,9 +9,11 @@ vi.mock("@/lib/auth/page", () => ({ requirePageAdmin }));
 vi.mock("@/lib/supabase/server", () => ({ serverClient }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 
+import { MOCK_AUDIT_LOGS } from "@/data/mock/admin";
 import { adminMockClient, isAdminMockMode, ADMIN_MOCK_MESSAGE } from "@/lib/admin/mock";
 import { adminDataClient, loadForAdmin, mutate } from "@/lib/admin/server";
 import { settingsToForm } from "@/lib/admin/settings";
+import { listAuditLogs } from "@/lib/backend/audit-logs";
 import {
   countMembers,
   countOpenCompetitions,
@@ -184,6 +186,28 @@ describe("data mock lolos fungsi backend dan DTO asli", () => {
     expect(positions.map((position) => position.level)).toEqual(expect.arrayContaining(["CORE", "MEMBER"]));
     const departments = await listDepartmentOptions(client);
     expect(new Set(departments.map((department) => department.active))).toEqual(new Set([true, false]));
+  });
+
+  it("log audit: entitas, nama field, dan pagination mengikuti kontrak listing", async () => {
+    const { items, pagination } = await listAuditLogs(client, {});
+    expect(items).toHaveLength(MOCK_AUDIT_LOGS.length);
+    expect(pagination.total_items).toBe(items.length);
+    for (const row of items) expect(row).toHaveProperty("entity_id");
+    expect(items.some((row) => row.changed_fields.length > 0)).toBe(true);
+
+    const pages = await listAuditLogs(client, { entity_type: "page" });
+    expect(pages.items.length).toBeGreaterThan(0);
+    expect(pages.items.every((row) => row.entity_type === "page")).toBe(true);
+    await expect(listAuditLogs(client, { page: 2 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("log audit: tanggal 4 Desember WITA mencakup entri pada malam 3 Desember UTC", async () => {
+    const { items, pagination } = await listAuditLogs(client, {
+      from: "2026-12-04",
+      to: "2026-12-04",
+    });
+    expect(items.map((row) => row.created_at)).toEqual(["2026-12-03T16:30:00.000Z"]);
+    expect(pagination.total_items).toBe(1);
   });
 
   it("dashboard: KPI dan widget berisi data", async () => {

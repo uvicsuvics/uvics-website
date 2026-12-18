@@ -5,6 +5,7 @@
 import { UVICS_NEWS } from "@/data/mock/news";
 import { UVICS_PROGRAMS } from "@/data/mock/programs";
 import type { AdminPost } from "@/lib/admin/news";
+import type { AuditLogRow } from "@/lib/backend/audit-logs";
 import type { Tables } from "@/types/database";
 
 /** UUID v4 deterministik agar URL edit stabil antar restart dev server. */
@@ -264,20 +265,46 @@ export const MOCK_COMPETITIONS: Pick<Tables<"competitions">, "id" | "status" | "
   { id: id(8, 4), status: "CLOSED", publication_status: "PUBLISHED" },
 ];
 
-type AuditActivity = Pick<Tables<"audit_logs">, "id" | "action" | "entity_type" | "created_at"> & {
-  actor: { name: string } | null;
-};
-export const MOCK_AUDIT_LOGS: AuditActivity[] = [
-  ["PAGE_PUBLISHED", "pages", MOCK_ADMIN.name],
-  ["REGISTRATION_REVIEWED", "registrations", "Sekretaris UVICS"],
-  ["PROGRAM_PUBLISHED", "programs", MOCK_ADMIN.name],
-  ["SETTING_UPDATED", "website_settings", MOCK_ADMIN.name],
-  ["ADMIN_LOGIN", "admins", "Sekretaris UVICS"],
-  ["MEDIA_COMPLETED", "media", null],
-].map(([action, entity_type, actor], n) => ({
-  id: id(9, n),
-  action: action as string,
-  entity_type: entity_type as string,
-  created_at: at(n * 3 + 0.5),
-  actor: actor ? { name: actor } : null,
-}));
+export const MOCK_AUDIT_LOGS = [
+  {
+    action: "PAGE_UPDATED",
+    entity_type: "page",
+    entity_id: id(2, 1),
+    actor: MOCK_ADMIN.name,
+    changed_fields: ["slug", "title"],
+  },
+  {
+    action: "REGISTRATION_REVIEWED",
+    entity_type: "registration",
+    entity_id: id(6, 1),
+    actor: "Sekretaris UVICS",
+  },
+  {
+    action: "PROGRAM_PUBLISHED",
+    entity_type: "program",
+    entity_id: id(3, 1),
+    actor: MOCK_ADMIN.name,
+  },
+  {
+    action: "SETTING_UPDATED",
+    entity_type: "website_settings",
+    entity_id: null,
+    actor: MOCK_ADMIN.name,
+  },
+  {
+    action: "ADMIN_LOGIN",
+    entity_type: "admin",
+    entity_id: MOCK_ADMIN.id,
+    actor: "Sekretaris UVICS",
+  },
+  { action: "MEDIA_COMPLETED", entity_type: "upload_intent", entity_id: id(14, 1), actor: null },
+].map(
+  ({ actor, changed_fields, ...entry }, n) =>
+    ({
+      ...entry,
+      id: id(9, n),
+      created_at: at(n * 12 + 8.5),
+      changed_fields: changed_fields ?? [],
+      actor: actor ? { name: actor } : null,
+    }) satisfies AuditLogRow,
+);
