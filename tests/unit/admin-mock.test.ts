@@ -208,6 +208,11 @@ describe("data mock lolos fungsi backend dan DTO asli", () => {
     });
     expect(items.map((row) => row.created_at)).toEqual(["2026-12-03T16:30:00.000Z"]);
     expect(pagination.total_items).toBe(1);
+
+    // Batas atas dibandingkan sebagai waktu: entri itu sudah 4 Desember WITA, jadi di luar `to` 3 Desember.
+    const before = await listAuditLogs(client, { to: "2026-12-03" });
+    expect(before.items.map((row) => row.created_at)).not.toContain("2026-12-03T16:30:00.000Z");
+    expect(before.pagination.total_items).toBe(MOCK_AUDIT_LOGS.length - 1);
   });
 
   it("dashboard: KPI dan widget berisi data", async () => {
