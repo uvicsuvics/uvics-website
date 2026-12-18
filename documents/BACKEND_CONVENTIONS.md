@@ -37,6 +37,8 @@ Migration membawa grants, RLS, constraint, index, dan fungsi. Cabut EXECUTE PUBL
 
 Audit persisten berasal dari sesi/context server terverifikasi, payload allowlist tanpa password/token/PII. Mutation + audit satu transaksi SQL. Tidak ada generic audit-write RPC untuk client. Login belum dianggap berhasil bila audit gagal; sesi yang baru dibuat dikompensasi dengan logout.
 
+`listAuditLogs` membaca log lewat sesi admin dan RLS. Dari payload perubahan, proyeksi hanya mengambil nama field melalui `changed_fields:new_values->changed_fields`. Nilai lengkap `old_values` dan `new_values` tidak dipilih sambil menunggu keputusan #106. Filter `action` dan `entity_type` divalidasi berdasarkan format. Tanggal `from` dan `to` inklusif dalam WITA.
+
 ## Rate limit dan request
 
 RPC PostgreSQL atomik fixed window, DB clock: login 5/15 menit per email+IP **dan** 30/15 menit per IP; signature 10/menit/admin; complete 30/menit/admin. Key server dipseudonimkan, counter privat. RPC selesai sebelum Auth/business sehingga gagal credential tetap dihitung. Fixed window memungkinkan burst di batas dua window. Kegagalan limiter → 503; quota → 429. Proteksi Auth bawaan tetap melindungi endpoint Auth langsung. CDN gambar tidak memanggil limiter.

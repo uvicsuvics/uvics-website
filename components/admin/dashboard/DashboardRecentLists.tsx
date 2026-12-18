@@ -8,7 +8,7 @@ import type {
 import { toFailure } from "@/lib/backend/errors";
 import type { RegistrationReviewStatus } from "@/lib/backend/registration-review";
 import { formatDate, formatDateTime } from "@/lib/format/date";
-import { REGISTRATION_STATUS_LABELS } from "@/lib/format/labels";
+import { AUDIT_ACTION_LABELS, REGISTRATION_STATUS_LABELS } from "@/lib/format/labels";
 import { DashboardEmptyState } from "./DashboardEmptyState";
 
 interface ListItem {
@@ -67,18 +67,6 @@ async function DashboardList<T>({ load, toItem, errorTitle, empty }: DashboardLi
   );
 }
 
-// Aksi yang ditulis migration saat ini; aksi baru tampil dengan kodenya sampai diberi label.
-const ACTION_LABELS: Record<string, string> = {
-  ADMIN_LOGIN: "Masuk ke dashboard admin",
-  MEDIA_COMPLETED: "Mengunggah media",
-  MEDIA_PUBLISHED: "Memublikasikan media",
-  PAGE_PUBLISHED: "Menerbitkan halaman",
-  PROGRAM_PUBLISHED: "Menerbitkan program",
-  REGISTRATION_REVIEWED: "Meninjau pendaftaran",
-  APPLICANT_CONVERTED: "Mengonversi pendaftar menjadi anggota",
-  MEMBER_SOFT_DELETED: "Menghapus data anggota",
-};
-
 /** Aktivitas admin terbaru: aksi, admin, dan waktu WITA; payload audit tidak ditampilkan. */
 export function DashboardAuditActivity({ load }: { load: () => Promise<AuditActivityRow[]> }) {
   return (
@@ -92,7 +80,7 @@ export function DashboardAuditActivity({ load }: { load: () => Promise<AuditActi
       }}
       toItem={(row) => ({
         id: row.id,
-        title: ACTION_LABELS[row.action] ?? row.action,
+        title: AUDIT_ACTION_LABELS[row.action] ?? row.action,
         subtitle: `oleh ${row.actor?.name ?? "Admin tidak dikenal"}`,
         time: { value: row.created_at, label: formatDateTime(row.created_at) },
       })}
