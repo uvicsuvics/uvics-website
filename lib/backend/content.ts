@@ -46,6 +46,9 @@ export const achievementSchema = z.object({
   achievement_date: calendarDateSchema,
   description: z.string().trim().max(20000).default(""),
   cover_image: mediaSchema,
+  project_id: z.uuid().nullable().optional(),
+  featured: z.boolean().default(false),
+  category: z.string().trim().min(1).max(120).nullable().optional(),
 });
 
 // U18: sertifikat adalah media privat, disimpan terpisah dari achievement publik.
@@ -60,6 +63,7 @@ export const projectSchema = z
     slug: slugSchema,
     summary: z.string().trim().min(1).max(500),
     description: z.string().trim().max(20000).default(""),
+    category: z.string().trim().min(1).max(120).nullable().optional(),
     cover_image: mediaSchema,
     project_url: httpUrlSchema.nullable().optional(),
     repository_url: httpUrlSchema.nullable().optional(),
@@ -100,16 +104,34 @@ const competitionFilterSchema = z.object({
   level: optional(levelSchema),
   featured: featuredSchema,
 });
-const achievementFilterSchema = z.object({ search: searchSchema, level: optional(levelSchema) });
-const projectFilterSchema = z.object({ search: searchSchema, status: optional(projectStatusSchema), featured: featuredSchema });
+const achievementFilterSchema = z.object({
+  search: searchSchema,
+  level: optional(levelSchema),
+  category: optional(z.string().max(120)),
+  featured: featuredSchema,
+});
+const projectFilterSchema = z.object({
+  search: searchSchema,
+  status: optional(projectStatusSchema),
+  category: optional(z.string().max(120)),
+  featured: featuredSchema,
+});
 
-// Proyeksi publik eksplisit: tanpa publication_status dan member_id (D02).
+const publicAchievementProjectDto = z.strictObject({
+  id: z.uuid(),
+  slug: z.string(),
+  title: z.string(),
+});
+const achievementProjectMapSchema = z.record(z.uuid(), publicAchievementProjectDto);
+export type PublicAchievementProjectRef = z.output<typeof publicAchievementProjectDto>;
+
+// Proyeksi publik eksplisit: tanpa publication_status, member_id (D02), dan project_id mentah (D40).
 const COMPETITION_FIELDS =
   "id,title,slug,organizer,description,category,level,registration_deadline,competition_date,registration_url,guidebook_url,poster,team_size,eligibility,status,featured,created_at,updated_at";
 const ACHIEVEMENT_FIELDS =
-  "id,title,slug,competition_name,organizer,level,ranking,achievement_date,description,cover_image,created_at,updated_at,achievement_members(member_name,role)";
+  "id,title,slug,competition_name,organizer,level,ranking,achievement_date,description,cover_image,featured,category,created_at,updated_at,achievement_members(member_name,role)";
 const PROJECT_FIELDS =
-  "id,title,slug,summary,description,cover_image,project_url,repository_url,start_date,end_date,status,featured,created_at,updated_at,project_members(member_name,role)";
+  "id,title,slug,summary,description,category,cover_image,project_url,repository_url,start_date,end_date,status,featured,created_at,updated_at,project_members(member_name,role)";
 
 export function parseQuery<T extends z.ZodType>(schema: T, raw: unknown): z.infer<T> {
   const result = schema.safeParse(raw);
@@ -154,13 +176,39 @@ export async function listPublicCompetitions(client: Client, raw: unknown) {
   return toPage(query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(...rangeOf(pagination)), pagination);
 }
 
+async function withAchievementProjects<T extends { id: string }>(
+  client: Client,
+  rows: T[],
+): Promise<(T & { project: PublicAchievementProjectRef | null })[]> {
+  if (!rows.length) return [];
+
+  const { data, error } = await client.rpc("read_public_achievement_projects");
+  if (error) databaseError(error);
+  const mapping = achievementProjectMapSchema.safeParse(data);
+  if (!mapping.success) throw new AppError("SERVICE_UNAVAILABLE");
+
+  return rows.map((row) => ({
+    ...row,
+    project: mapping.data[row.id] ?? null,
+  }));
+}
+
 export async function listPublicAchievements(client: Client, raw: unknown) {
   const pagination = parseQuery(paginationSchema, raw);
   const filter = parseQuery(achievementFilterSchema, raw);
   let query = client.from("achievements").select(ACHIEVEMENT_FIELDS, { count: "exact" }).eq("publication_status", "PUBLISHED");
   if (filter.search) query = query.or(`title.ilike.%${filter.search}%,competition_name.ilike.%${filter.search}%`);
   if (filter.level) query = query.eq("level", filter.level);
-  return toPage(query.order("achievement_date", { ascending: false }).order("id", { ascending: false }).range(...rangeOf(pagination)), pagination);
+  if (filter.category) query = query.eq("category", filter.category);
+  if (filter.featured !== undefined) query = query.eq("featured", filter.featured);
+  const page = await toPage(
+    query.order("achievement_date", { ascending: false }).order("id", { ascending: false }).range(...rangeOf(pagination)),
+    pagination,
+  );
+  return {
+    items: await withAchievementProjects(client, page.items),
+    pagination: page.pagination,
+  };
 }
 
 export async function listPublicProjects(client: Client, raw: unknown) {
@@ -169,6 +217,7 @@ export async function listPublicProjects(client: Client, raw: unknown) {
   let query = client.from("projects").select(PROJECT_FIELDS, { count: "exact" }).eq("publication_status", "PUBLISHED");
   if (filter.search) query = query.ilike("title", `%${filter.search}%`);
   if (filter.status) query = query.eq("status", filter.status);
+  if (filter.category) query = query.eq("category", filter.category);
   if (filter.featured !== undefined) query = query.eq("featured", filter.featured);
   return toPage(query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(...rangeOf(pagination)), pagination);
 }
@@ -180,7 +229,11 @@ export async function getPublicCompetitionBySlug(client: Client, slug: string) {
 
 export async function getPublicAchievementBySlug(client: Client, slug: string) {
   const key = publicSlug(slug);
-  return toItem(client.from("achievements").select(ACHIEVEMENT_FIELDS).eq("publication_status", "PUBLISHED").eq("slug", key).maybeSingle());
+  const item = await toItem(
+    client.from("achievements").select(ACHIEVEMENT_FIELDS).eq("publication_status", "PUBLISHED").eq("slug", key).maybeSingle(),
+  );
+  const [enriched] = await withAchievementProjects(client, [item]);
+  return enriched;
 }
 
 export async function getPublicProjectBySlug(client: Client, slug: string) {

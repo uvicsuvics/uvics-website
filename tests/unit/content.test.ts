@@ -22,9 +22,12 @@ const competitionRow: Pick<Tables["competitions"]["Row"], "status" | "publicatio
   status: "OPEN",
   publication_status: "DRAFT",
 };
-const achievementRow: Pick<Tables["achievements"]["Row"], "publication_status" | "cover_image"> = {
+const achievementRow: Pick<Tables["achievements"]["Row"], "publication_status" | "cover_image" | "project_id" | "featured" | "category"> = {
   publication_status: "PUBLISHED",
   cover_image: null,
+  project_id: null,
+  featured: false,
+  category: null,
 };
 const certificateRow: Pick<Tables["achievement_certificates"]["Insert"], "achievement_id" | "certificate_file"> = {
   achievement_id: "00000000-0000-4000-8000-000000000721",
@@ -37,9 +40,10 @@ const achievementMember: Pick<Tables["achievement_members"]["Row"], "member_id" 
   member_name: "Peserta Luar",
   role: null,
 };
-const projectRow: Pick<Tables["projects"]["Row"], "status" | "publication_status"> = {
+const projectRow: Pick<Tables["projects"]["Row"], "status" | "publication_status" | "category"> = {
   status: "ARCHIVED",
   publication_status: "PUBLISHED",
+  category: null,
 };
 const projectMember: Pick<Tables["project_members"]["Insert"], "project_id" | "member_id"> = {
   project_id: "00000000-0000-4000-8000-000000000731",
@@ -61,10 +65,17 @@ describe("database types mirror content_foundation migration", () => {
   });
 });
 
-function fakeClient(result: { data: unknown; error: { code?: string } | null; count: number | null }) {
+function fakeClient(
+  result: { data: unknown; error: { code?: string } | null; count: number | null },
+  rpcResult: { data: unknown; error: { code?: string } | null } = { data: {}, error: null },
+) {
   const calls: [string, unknown[]][] = [];
   const builder: Record<string, unknown> = {
     then: (resolve: (value: typeof result) => unknown) => resolve(result),
+    rpc: (...args: unknown[]) => {
+      calls.push(["rpc", args]);
+      return Promise.resolve(rpcResult);
+    },
   };
   for (const method of ["from", "select", "eq", "ilike", "or", "order", "range", "maybeSingle"])
     builder[method] = (...args: unknown[]) => {
@@ -196,17 +207,72 @@ describe("public content queries", () => {
     const featured = fakeClient(empty);
     await listPublicCompetitions(featured.client, { featured: "true" });
     expect(featured.calls).toContainEqual(["eq", ["featured", true]]);
+    const featuredAch = fakeClient(empty);
+    await listPublicAchievements(featuredAch.client, { featured: "true", category: "Hackathon" });
+    expect(featuredAch.calls).toEqual(expect.arrayContaining([
+      ["eq", ["featured", true]],
+      ["eq", ["category", "Hackathon"]],
+    ]));
+    expect(featuredAch.calls.some(([method]) => method === "rpc")).toBe(false);
     const notFeatured = fakeClient(empty);
-    await listPublicProjects(notFeatured.client, { featured: "false" });
-    expect(notFeatured.calls).toContainEqual(["eq", ["featured", false]]);
+    await listPublicProjects(notFeatured.client, { featured: "false", category: "Web App" });
+    expect(notFeatured.calls).toEqual(expect.arrayContaining([
+      ["eq", ["featured", false]],
+      ["eq", ["category", "Web App"]],
+    ]));
     const blank = fakeClient(empty);
     await listPublicCompetitions(blank.client, { status: "", level: "", category: "", featured: "" });
     expect(blank.calls.filter(([method]) => method === "eq")).toEqual([["eq", ["publication_status", "PUBLISHED"]]]);
   });
 
+  it("validates D40 achievement and project fields", () => {
+    const achBase = { title: "A", slug: "a", competition_name: "C", ranking: "1", achievement_date: "2026-01-01" };
+    expect(achievementSchema.parse(achBase).featured).toBe(false);
+    expect(achievementSchema.safeParse({
+      ...achBase,
+      project_id: "00000000-0000-4000-8000-000000000731",
+      featured: true,
+      category: "Hackathon",
+    }).success).toBe(true);
+    expect(achievementSchema.safeParse({ ...achBase, project_id: "not-a-uuid" }).success).toBe(false);
+    expect(achievementSchema.safeParse({ ...achBase, category: "   " }).success).toBe(false);
+    expect(achievementSchema.safeParse({ ...achBase, category: "a".repeat(121) }).success).toBe(false);
+    expect(projectSchema.safeParse({ title: "P", slug: "p", summary: "S", category: "Web App" }).success).toBe(true);
+    expect(projectSchema.safeParse({ title: "P", slug: "p", summary: "S", category: "   " }).success).toBe(false);
+    expect(projectSchema.safeParse({ title: "P", slug: "p", summary: "S", category: "a".repeat(121) }).success).toBe(false);
+  });
+
+  it("enriches public achievements with published project links via RPC without selecting raw project_id", async () => {
+    const achId = "00000000-0000-4000-8000-000000000721";
+    const otherAchId = "00000000-0000-4000-8000-000000000722";
+    const project = {
+      id: "00000000-0000-4000-8000-000000000731",
+      slug: "published-proj",
+      title: "Published Proj",
+    };
+    const list = fakeClient(
+      { data: [{ id: achId, slug: "a" }, { id: otherAchId, slug: "b" }], error: null, count: 2 },
+      { data: { [achId]: project }, error: null },
+    );
+    const res = await listPublicAchievements(list.client, {});
+    const fields = String(list.calls.find(([method]) => method === "select")?.[1][0]);
+    expect(fields).not.toMatch(/project_id/);
+    expect(fields.split(",")).toEqual(expect.arrayContaining(["featured", "category"]));
+    expect(list.calls).toContainEqual(["rpc", ["read_public_achievement_projects"]]);
+    expect(res.items).toEqual([
+      { id: achId, slug: "a", project },
+      { id: otherAchId, slug: "b", project: null },
+    ]);
+
+    const malformed = fakeClient(
+      { data: { id: achId, slug: "a" }, error: null, count: null },
+      { data: { [achId]: { id: "bad", slug: "x", title: "y" } }, error: null },
+    );
+    await expect(getPublicAchievementBySlug(malformed.client, "a")).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  });
+
   it.each([
     ["competitions", getPublicCompetitionBySlug],
-    ["achievements", getPublicAchievementBySlug],
     ["projects", getPublicProjectBySlug],
   ] as const)("%s detail reads one PUBLISHED row by slug", async (table, get) => {
     const { client, calls } = fakeClient({ data: { slug: "lomba-a" }, error: null, count: null });
@@ -215,6 +281,22 @@ describe("public content queries", () => {
       ["from", [table]],
       ["eq", ["publication_status", "PUBLISHED"]],
       ["eq", ["slug", "lomba-a"]],
+    ]));
+  });
+
+  it("achievements detail reads one PUBLISHED row by slug and attaches project ref", async () => {
+    const achId = "00000000-0000-4000-8000-000000000721";
+    const { client, calls } = fakeClient({ data: { id: achId, slug: "lomba-a" }, error: null, count: null });
+    await expect(getPublicAchievementBySlug(client, "lomba-a")).resolves.toEqual({
+      id: achId,
+      slug: "lomba-a",
+      project: null,
+    });
+    expect(calls).toEqual(expect.arrayContaining([
+      ["from", ["achievements"]],
+      ["eq", ["publication_status", "PUBLISHED"]],
+      ["eq", ["slug", "lomba-a"]],
+      ["rpc", ["read_public_achievement_projects"]],
     ]));
   });
 
