@@ -56,7 +56,7 @@ function compare(a: Row, b: Row, sorts: Sort[]): number {
 
 /**
  * Query builder baca-saja yang meniru subset PostgREST yang dipakai halaman admin:
- * select (kolom diabaikan; baris mock hanya memuat kolom yang dibaca), eq, in, is, or (ilike),
+ * select (kolom diabaikan; baris mock hanya memuat kolom yang dibaca), eq, gte, lt, in, is, or (ilike),
  * order, limit, range, single/maybeSingle, dan count.
  */
 function query(table: string) {
@@ -74,6 +74,17 @@ function query(table: string) {
     },
     eq(column: string, value: unknown) {
       rows = rows.filter((row) => row[column] === value);
+      return builder;
+    },
+    // ponytail: hanya untuk kolom waktu; tambah perbandingan umum bila modul lain memakainya.
+    gte(column: string, value: string) {
+      const startTime = Date.parse(value);
+      rows = rows.filter((row) => Date.parse(String(row[column])) >= startTime);
+      return builder;
+    },
+    lt(column: string, value: string) {
+      const endTime = Date.parse(value);
+      rows = rows.filter((row) => Date.parse(String(row[column])) < endTime);
       return builder;
     },
     in(column: string, values: readonly unknown[]) {

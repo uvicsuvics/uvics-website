@@ -40,6 +40,8 @@ test("guest routes: admin modules redirect to login", async ({ page }) => {
     "/admin/programs",
     "/admin/programs/new",
     "/admin/settings",
+    "/admin/audit-logs",
+    "/admin/audit-logs?action=PAGE_UPDATED&page=2",
     "/admin/registrations",
     "/admin/registrations?status=SUBMITTED&page=2",
     "/admin/registrations/00000000-0000-4000-8000-000000000601",

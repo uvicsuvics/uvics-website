@@ -71,7 +71,7 @@ const ACTIVITY: AuditActivityRow[] = [
   },
   {
     id: "a2",
-    action: "COMPETITION_CREATED",
+    action: "NEW_UNLABELED_ACTION",
     entity_type: "competition",
     created_at: "2026-11-07T23:05:00Z",
     actor: null,
@@ -228,7 +228,7 @@ describe("widget aktivitas admin", () => {
     expect(html).toContain('dateTime="2026-11-08T06:30:00Z"');
     expect(html).toContain("8 Nov 2026, 14.30 WITA");
     // Aksi baru tanpa label tetap terbaca lewat kodenya; admin terhapus tidak memunculkan null.
-    expect(html).toContain("COMPETITION_CREATED");
+    expect(html).toContain("NEW_UNLABELED_ACTION");
     expect(html).toContain("Admin tidak dikenal");
     expect(html).not.toMatch(/null|undefined/);
   });
