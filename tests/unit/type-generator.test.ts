@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  psqlEnv,
   redactCredentials,
   resolveDatabaseTarget,
 } from "../../scripts/tooling.mjs";
@@ -127,5 +128,50 @@ describe("Database target validation and credential security", () => {
         dbPassword: "", // Missing password
       }),
     ).toThrow(/Missing SUPABASE_DB_PASSWORD/i);
+  });
+});
+
+describe("psqlEnv: koneksi psql operator", () => {
+  const ref = "abcedfghijklmnopqrst";
+  const base = {
+    projectRef: ref,
+    supabaseUrl: `https://${ref}.supabase.co`,
+    dbPassword: "p@ss:w/rd#1",
+  };
+
+  it("memakai session pooler IPv4 bila host pooler diisi", () => {
+    expect(
+      psqlEnv({ ...base, poolerHost: "aws-1-ap-southeast-1.pooler.supabase.com" }),
+    ).toMatchObject({
+      PGHOST: "aws-1-ap-southeast-1.pooler.supabase.com",
+      PGPORT: "5432",
+      PGUSER: `postgres.${ref}`,
+      PGPASSWORD: "p@ss:w/rd#1",
+      PGSSLMODE: "require",
+    });
+  });
+
+  it("tetap memakai koneksi langsung tanpa host pooler", () => {
+    expect(psqlEnv({ ...base, poolerHost: "" })).toMatchObject({
+      PGHOST: `db.${ref}.supabase.co`,
+      PGUSER: "postgres",
+    });
+  });
+
+  it("mengabaikan SUPABASE_DB_URL agar psql tidak diarahkan ke database lain", () => {
+    process.env.SUPABASE_DB_URL = "postgresql://postgres@127.0.0.1:5432/postgres";
+    try {
+      expect(psqlEnv({ ...base, poolerHost: "" }).PGHOST).toBe(
+        `db.${ref}.supabase.co`,
+      );
+    } finally {
+      delete process.env.SUPABASE_DB_URL;
+    }
+  });
+
+  it("menolak host pooler yang bukan milik Supabase", () => {
+    expect(() =>
+      psqlEnv({ ...base, poolerHost: "evil.example.com" }),
+    ).toThrow(/Invalid official pooler host/);
   });
 });
