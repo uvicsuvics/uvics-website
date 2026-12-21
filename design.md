@@ -17,7 +17,8 @@ Dokumentasi design system resmi untuk website ini. Semua komponen, warna, tipogr
 7. [Icons](#icons)
 8. [Components](#components)
 9. [Motion & Animation](#motion--animation)
-10. [Do`s & Don`ts](#dos--donts)
+10. [Tema Gelap Admin](#tema-gelap-admin)
+11. [Do`s & Don`ts](#dos--donts)
 
 ---
 
@@ -30,9 +31,11 @@ Dokumentasi design system resmi untuk website ini. Semua komponen, warna, tipogr
 | `--color-primary`   | `#0230a7` | `rgb(2, 48, 167)`    | CTA utama, tombol primer, link aktif, header      |
 | `--color-secondary` | `#ffd000` | `rgb(255, 208, 0)`   | Badge, highlight, elemen aksen pendukung          |
 | `--color-accent`    | `#0066ff` | `rgb(0, 102, 255)`   | Hover state, ikon interaktif, progress bar        |
-| `--color-base`      | `#ffffff` | `rgb(255, 255, 255)` | Background utama, teks pada background gelap      |
+| `--color-surface`   | `#ffffff` | `rgb(255, 255, 255)` | Background utama, teks pada background gelap      |
 | `--color-muted`     | `#f0f0f0` | `rgb(240, 240, 240)` | Background section alternatif, divider, input bg  |
 | `--color-card`      | `#ffffff` | `rgb(255, 255, 255)` | Background card, modal, dropdown                  |
+
+> Jangan beri nama token warna yang sama dengan skala font (`base`, `sm`, `lg`, `xl`, …). Di Tailwind v4, `--color-base` membuat `text-base` menjadi utilitas warna, bukan ukuran font.
 
 ### Color Shades (Tints & Shades)
 
@@ -404,6 +407,65 @@ Padding Y     : 64px - 96px
 
 ---
 
+## 🌗 Tema Gelap Admin
+
+Berlaku hanya di area admin yang dilindungi (`app/admin/(protected)/**`). Halaman publik dan `/admin/login` selalu terang.
+
+- Preferensi `light`, `dark`, atau `system` (bawaan) disimpan di cookie `uvics-admin-theme` dan dibaca layout admin di server, lalu dipasang sebagai `data-admin-theme` di wrapper. Mode `system` diselesaikan dengan `prefers-color-scheme`, jadi tidak ada kedipan saat halaman dimuat.
+- Komponen admin memakai token semantik `admin-*` (mis. `bg-admin-panel`, `text-admin-ink-muted`), bukan `gray-*` atau `bg-white`. Nilai terang setiap token sama dengan class yang digantikannya.
+- Varian `dark:` hanya aktif di dalam wrapper admin bertema gelap. Pakai hanya untuk kasus yang tidak bisa diselesaikan token, misalnya komponen `components/ui` bersama.
+
+### Netral
+
+| Token | Peran | Terang | Gelap |
+| --- | --- | --- | --- |
+| `admin-canvas` | Latar halaman, topbar gelap | `muted` `#f0f0f0` | `#0a0a0a` |
+| `admin-panel` | Kartu, dialog, topbar terang | `#ffffff` | `#171717` |
+| `admin-field` | Input dan textarea | `#ffffff` | `#151515` |
+| `admin-sunken` | Sidebar, header tabel | `gray-50` | `#171717` |
+| `admin-raised` | Track tab, badge netral, skeleton | `gray-100` | `#262626` |
+| `admin-line-soft` | Pemisah baris | `gray-100` | `#222222` |
+| `admin-line` | Border kartu dan topbar | `gray-200` | `#262626` |
+| `admin-line-strong` | Border hover, pemisah breadcrumb, track toggle mati | `gray-300` | `#404040` |
+| `admin-ink` | Teks utama | `gray-900` | `#fafafa` |
+| `admin-ink-soft` | Teks isi baris, nama | `gray-700` | `#d4d4d4` |
+| `admin-ink-muted` | Teks sekunder | `gray-600` | `#a1a1a1` |
+| `admin-ink-subtle` | Meta, placeholder | `gray-500` | `#8f8f8f` |
+| `admin-scrim` | Overlay dialog dan drawer (dengan opacity) | `gray-900` | `#000000` |
+
+### Aksen biru UVICS
+
+`primary` terlalu gelap untuk teks di atas `#171717` (1,7:1), jadi perannya dipecah:
+
+| Token | Peran | Terang | Gelap |
+| --- | --- | --- | --- |
+| `admin-brand` | Isian aktif, tombol primer, toggle hidup | `primary` | `primary-400` |
+| `admin-brand-ink` | Teks dan ikon aktif, link | `primary` | `primary-200` |
+| `admin-brand-soft` | Latar avatar, badge terbit, item nav aktif (gelap) | `primary-50` | `primary` 18% di atas panel |
+| `admin-focus` | Outline fokus keyboard | `primary` | `accent` |
+
+### Status
+
+| Token | Terang | Gelap |
+| --- | --- | --- |
+| `admin-success` | `success` | `#4ade80` |
+| `admin-warning` | `warning` | `#fbbf24` |
+| `admin-danger` | `error` | `#f87171` |
+
+### Kontras (dihitung, WCAG 2.x)
+
+| Pasangan gelap | Rasio |
+| --- | --- |
+| `admin-ink` di canvas / panel / raised | 18,97 / 17,18 / 14,50 |
+| `admin-ink-muted` di canvas / panel / raised | 7,66 / 6,94 / 5,86 |
+| `admin-ink-subtle` di canvas / panel / raised | 6,12 / 5,54 / 4,68 |
+| `admin-brand-ink` di panel / brand-soft | 6,35 / 6,00 |
+| Putih di `admin-brand` / hover `primary-500` | 7,39 / 10,59 |
+| `admin-focus` di canvas / panel (non-teks) | 4,10 / 3,71 |
+| `admin-success` / `admin-warning` / `admin-danger` di panel | 10,29 / 10,74 / 6,48 |
+
+---
+
 ## ✅ Do`s & Don`ts
 
 ### ✅ Do`s
@@ -435,7 +497,7 @@ Padding Y     : 64px - 96px
   --color-primary:   #0230a7;
   --color-secondary: #ffd000;
   --color-accent:    #0066ff;
-  --color-base:      #ffffff;
+  --color-surface:   #ffffff;
   --color-muted:     #f0f0f0;
   --color-card:      #ffffff;
 

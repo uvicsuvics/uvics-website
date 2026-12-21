@@ -2,14 +2,17 @@
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { z } from "zod";
 import { loginAction } from "@/app/admin/actions";
 import { loginSchema } from "@/lib/backend/validation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Reveal } from "@/components/ui/Reveal";
 export function AdminLoginForm() {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const {
     register,
     handleSubmit,
@@ -25,6 +28,7 @@ export function AdminLoginForm() {
   });
   const submit = handleSubmit((values) => {
     setMessage("");
+    setShowPassword(false);
     startTransition(async () => {
       const result = await loginAction(values);
       if (result && !result.ok) {
@@ -43,7 +47,7 @@ export function AdminLoginForm() {
       noValidate
       aria-busy={pending}
     >
-      <div className="space-y-2">
+      <Reveal delay={0.43} className="space-y-2">
         <label htmlFor="admin-email" className="text-sm font-semibold">
           Email
         </label>
@@ -61,26 +65,45 @@ export function AdminLoginForm() {
             Masukkan alamat email yang valid.
           </p>
         )}
-      </div>
-      <div className="space-y-2">
+      </Reveal>
+      <Reveal delay={0.5} className="space-y-2">
         <label htmlFor="admin-password" className="text-sm font-semibold">
           Password
         </label>
-        <Input
-          id="admin-password"
-          type="password"
-          autoComplete="current-password"
-          {...register("password")}
-          aria-invalid={!!errors.password}
-          aria-describedby={errors.password ? "password-error" : undefined}
-          disabled={pending}
-        />
+        <div className="relative">
+          <Input
+            id="admin-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            {...register("password")}
+            aria-invalid={!!errors.password}
+            aria-describedby={errors.password ? "password-error" : undefined}
+            disabled={pending}
+            className="pr-12"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((shown) => !shown)}
+            aria-label={
+              showPassword ? "Sembunyikan password" : "Tampilkan password"
+            }
+            aria-controls="admin-password"
+            disabled={pending}
+            className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center text-gray-500 rounded-md transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+          >
+            {showPassword ? (
+              <EyeOff aria-hidden className="size-[18px]" />
+            ) : (
+              <Eye aria-hidden className="size-[18px]" />
+            )}
+          </button>
+        </div>
         {errors.password && (
           <p id="password-error" className="text-sm text-error">
             Password wajib diisi.
           </p>
         )}
-      </div>
+      </Reveal>
       {message && (
         <p
           role="alert"
@@ -89,13 +112,28 @@ export function AdminLoginForm() {
           {message}
         </p>
       )}
-      <Button
-        type="submit"
-        disabled={pending}
-        className="w-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:opacity-60"
-      >
-        {pending ? "Memproses…" : "Masuk"}
-      </Button>
+      <Reveal delay={0.57} className="pt-2">
+        <Button
+          type="submit"
+          disabled={pending}
+          className="group w-full gap-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:opacity-60"
+        >
+          {pending ? (
+            <>
+              <LoaderCircle aria-hidden className="size-[18px] animate-spin" />
+              Memproses…
+            </>
+          ) : (
+            <>
+              Masuk
+              <ArrowRight
+                aria-hidden
+                className="size-4 transition-transform duration-300 group-hover:translate-x-0.5 motion-reduce:transition-none"
+              />
+            </>
+          )}
+        </Button>
+      </Reveal>
     </form>
   );
 }

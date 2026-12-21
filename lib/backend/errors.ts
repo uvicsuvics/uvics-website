@@ -1,3 +1,9 @@
+/** Penanda stabil di `hint` error RPC harus sama dengan nilai `hint` di migration (#110). */
+export const DB_ERROR_HINT = {
+  POSITION_DEPARTMENT_REQUIRED: "position_department_required",
+  END_DATE_BEFORE_START_DATE: "end_date_before_start_date",
+} as const;
+
 export const ERROR_STATUS = {
   VALIDATION_ERROR: 422,
   UNAUTHENTICATED: 401,
@@ -78,8 +84,17 @@ export function httpFailure(error: unknown) {
 }
 export function databaseError(error: { code?: string } | null): never {
   if (error?.code === "42501") throw new AppError("FORBIDDEN");
-  if (error?.code === "23505" || error?.code === "P0001")
+  if (
+    error?.code === "23001" ||
+    error?.code === "23503" ||
+    error?.code === "23505" ||
+    error?.code === "P0001"
+  )
     throw new AppError("CONFLICT");
+  if (error?.code === "23514") throw new AppError("VALIDATION_ERROR");
   if (error?.code === "P0002") throw new AppError("NOT_FOUND");
+  if (error?.code === "22023") throw new AppError("VALIDATION_ERROR");
+  // PostgREST 416: halaman di luar total baris.
+  if (error?.code === "PGRST103") throw new AppError("NOT_FOUND");
   throw new AppError("SERVICE_UNAVAILABLE");
 }

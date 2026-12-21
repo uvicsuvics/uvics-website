@@ -48,6 +48,7 @@ set local role anon;
 do $$begin
  begin perform public.has_active_admin_session();raise exception 'anon RPC allowed';exception when insufficient_privilege then null;end;
  begin perform id from public.admins;raise exception 'anon table allowed';exception when insufficient_privilege then null;end;
+ begin perform id from public.audit_logs;raise exception 'anon audit allowed';exception when insufficient_privilege then null;end;
 end$$;
 reset role;
 -- Audit and mutation use the same transaction, including exception rollback.
@@ -55,7 +56,8 @@ do $$declare before_count int;begin
  select count(*) into before_count from public.audit_logs;
  begin
   update public.admins set name='rollback';
-  perform private.write_audit('00000000-0000-4000-8000-000000000001','FIXTURE','fixture',null,'{}','{}');
+  insert into auth.sessions values('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001',statement_timestamp());
+  perform private.write_audit('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000011','FIXTURE','fixture',null,'{}','{}');
   raise exception 'rollback fixture';
  exception when raise_exception then null;end;
  if exists(select from public.admins where name='rollback') or (select count(*) from public.audit_logs)<>before_count then raise exception 'audit not atomic';end if;

@@ -12,11 +12,19 @@ import {
   Calendar,
   ArrowRight,
 } from "lucide-react";
-import { AchievementItem, UVICS_ACHIEVEMENTS } from "@/data/mock/achievements";
+import {
+  getRankTier,
+  summarizeMembers,
+} from "@/components/portfolio/portfolioLabels";
+import { formatDate, getYear } from "@/lib/format/date";
+import { CONTENT_LEVEL_LABELS } from "@/lib/format/labels";
+import type { RankTier } from "@/components/portfolio/portfolioLabels";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import type { AchievementWithRelations } from "@/types/portfolio";
 
 interface AchievementsSectionProps {
-  achievements?: AchievementItem[];
+  achievements: AchievementWithRelations[];
 }
 
 /**
@@ -24,19 +32,24 @@ interface AchievementsSectionProps {
  * Menampilkan catatan prestasi mahasiswa Informatika UVICS dalam format linimasa kehormatan
  * dengan filter tahun interaktif, alur linimasa presisi, dan kartu milestone horizontal.
  */
-export function AchievementsSection({
-  achievements = UVICS_ACHIEVEMENTS,
-}: AchievementsSectionProps) {
+export function AchievementsSection({ achievements }: AchievementsSectionProps) {
   const [selectedYear, setSelectedYear] = useState<string>("all");
 
   const years = ["all", "2026", "2025", "2024"];
 
+  const items = achievements.map(({ achievement, members }) => ({
+    ...achievement,
+    year: String(getYear(achievement.achievementDate)),
+    tier: getRankTier(achievement.ranking),
+    memberNames: summarizeMembers(members.map((member) => member.name)),
+  }));
+
   const filteredItems =
     selectedYear === "all"
-      ? achievements
-      : achievements.filter((item) => item.year === selectedYear);
+      ? items
+      : items.filter((item) => item.year === selectedYear);
 
-  const getRankBadge = (tier: "gold" | "silver" | "bronze", rankText: string) => {
+  const getRankBadge = (tier: RankTier, rankText: string) => {
     switch (tier) {
       case "gold":
         return (
@@ -53,10 +66,16 @@ export function AchievementsSection({
           </span>
         );
       case "bronze":
-      default:
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-900 border border-orange-300">
             <Award className="w-3.5 h-3.5 text-orange-600" />
+            <span>{rankText}</span>
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-800 border border-gray-300">
+            <Award className="w-3.5 h-3.5 text-gray-500" />
             <span>{rankText}</span>
           </span>
         );
@@ -95,7 +114,30 @@ export function AchievementsSection({
         </div>
       </div>
 
-      {/* Linimasa Vertikal */}
+      {/* Linimasa Vertikal atau Empty State */}
+      {filteredItems.length === 0 ? (
+        <div className="py-8">
+          <EmptyState
+            title={
+              selectedYear === "all"
+                ? "Belum Ada Catatan Prestasi"
+                : `Prestasi Tahun ${selectedYear}`
+            }
+            message={
+              selectedYear === "all"
+                ? "Belum ada catatan torehan prestasi yang dipublikasikan saat ini."
+                : `Belum ada catatan prestasi yang tercatat untuk filter tahun ${selectedYear}.`
+            }
+            action={
+              selectedYear !== "all" ? (
+                <Button variant="outline" size="sm" onClick={() => setSelectedYear("all")}>
+                  Tampilkan Semua Tahun
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : (
       <div className="relative pl-6 md:pl-10 border-l-2 border-primary/20 space-y-8">
         {filteredItems.map((item, idx) => (
           <motion.div
@@ -109,28 +151,30 @@ export function AchievementsSection({
             {/* Titik Node Indikator Linimasa */}
             <div
               className={`absolute -left-[31px] md:-left-[47px] top-4 w-5 h-5 rounded-full border-4 border-white shadow-xs transition-colors duration-300 ${
-                item.rankTier === "gold"
+                item.tier === "gold"
                   ? "bg-secondary"
-                  : item.rankTier === "silver"
+                  : item.tier === "silver"
                   ? "bg-slate-400"
                   : "bg-primary"
               }`}
             />
 
             {/* Kartu Milestone */}
-            <div className="rounded-2xl bg-white border border-gray-200 p-6 md:p-8 shadow-xs hover:shadow-md hover:border-primary/40 transition-all duration-300">
+            <div className="rounded-xl bg-white border border-gray-200 p-6 md:p-8 shadow-xs hover:shadow-md hover:border-primary/40 transition-all duration-300">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 {/* Info Utama Prestasi (8 Kolom) */}
                 <div className="lg:col-span-8 space-y-4">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    {getRankBadge(item.rankTier, item.ranking)}
+                    {getRankBadge(item.tier, item.ranking)}
                     <span className="text-xs font-medium text-gray-500 flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                      <span>{item.date}</span>
+                      <span>{formatDate(item.achievementDate)}</span>
                     </span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-700">
-                      Tingkat {item.level}
-                    </span>
+                    {item.level ? (
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-700">
+                        Tingkat {CONTENT_LEVEL_LABELS[item.level]}
+                      </span>
+                    ) : null}
                   </div>
 
                   <div>
@@ -138,7 +182,7 @@ export function AchievementsSection({
                       {item.title}
                     </h3>
                     <p className="text-xs sm:text-sm font-semibold text-primary mt-1">
-                      {item.competitionName} • {item.organizer}
+                      {[item.competitionName, item.organizer].filter(Boolean).join(" • ")}
                     </p>
                   </div>
 
@@ -150,11 +194,8 @@ export function AchievementsSection({
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-gray-100">
                     <div className="flex items-center gap-2">
                       <Users className="w-4 h-4 text-gray-400" />
-                      <span className="text-xs font-bold text-gray-800">
-                        {item.teamName}:
-                      </span>
                       <span className="text-xs text-gray-600">
-                        {item.teamMembers.join(", ")}
+                        {item.memberNames}
                       </span>
                     </div>
 
@@ -170,17 +211,19 @@ export function AchievementsSection({
 
                 {/* Thumbnail Dokumentasi Visual (4 Kolom) */}
                 <div className="lg:col-span-4 relative h-48 sm:h-52 w-full rounded-xl overflow-hidden bg-gray-100 border border-gray-200">
-                  <Image
-                    src={item.image}
-                    alt={item.title}
-                    fill
-                    className="object-cover group-hover:scale-105 transition-transform duration-500"
-                    sizes="(max-width: 1024px) 100vw, 30vw"
-                  />
+                  {item.coverImage ? (
+                    <Image
+                      src={item.coverImage}
+                      alt={item.title}
+                      fill
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
+                      sizes="(max-width: 1024px) 100vw, 30vw"
+                    />
+                  ) : null}
                   <div className="absolute inset-0 bg-gradient-to-t from-gray-950/60 via-transparent to-transparent" />
-                  <div className="absolute bottom-3 left-3 right-3 text-white text-[11px] font-semibold flex items-center justify-between">
-                    <span className="truncate">{item.teamName}</span>
-                    <span className="font-mono text-secondary">
+                  <div className="absolute bottom-3 left-3 right-3 text-white text-xs font-semibold flex items-center justify-between">
+                    <span className="truncate">{item.memberNames}</span>
+                    <span className="font-bold text-secondary text-xs">
                       {item.year}
                     </span>
                   </div>
@@ -190,6 +233,7 @@ export function AchievementsSection({
           </motion.div>
         ))}
       </div>
+      )}
 
       {/* CTA Bawah */}
       <div className="mt-14 text-center">
