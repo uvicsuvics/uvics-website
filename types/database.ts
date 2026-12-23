@@ -83,13 +83,16 @@ export type Database = {
       achievements: {
         Row: {
           achievement_date: string;
+          category: string | null;
           competition_name: string;
           cover_image: string | null;
           created_at: string;
           description: string;
+          featured: boolean;
           id: string;
           level: Database["public"]["Enums"]["content_level"] | null;
           organizer: string | null;
+          project_id: string | null;
           publication_status: Database["public"]["Enums"]["content_status"];
           ranking: string;
           slug: string;
@@ -98,13 +101,16 @@ export type Database = {
         };
         Insert: {
           achievement_date: string;
+          category?: string | null;
           competition_name: string;
           cover_image?: string | null;
           created_at?: string;
           description?: string;
+          featured?: boolean;
           id?: string;
           level?: Database["public"]["Enums"]["content_level"] | null;
           organizer?: string | null;
+          project_id?: string | null;
           publication_status?: Database["public"]["Enums"]["content_status"];
           ranking: string;
           slug: string;
@@ -113,20 +119,31 @@ export type Database = {
         };
         Update: {
           achievement_date?: string;
+          category?: string | null;
           competition_name?: string;
           cover_image?: string | null;
           created_at?: string;
           description?: string;
+          featured?: boolean;
           id?: string;
           level?: Database["public"]["Enums"]["content_level"] | null;
           organizer?: string | null;
+          project_id?: string | null;
           publication_status?: Database["public"]["Enums"]["content_status"];
           ranking?: string;
           slug?: string;
           title?: string;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "achievements_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       admins: {
         Row: {
@@ -727,6 +744,7 @@ export type Database = {
       };
       projects: {
         Row: {
+          category: string | null;
           cover_image: string | null;
           created_at: string;
           description: string;
@@ -744,6 +762,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          category?: string | null;
           cover_image?: string | null;
           created_at?: string;
           description?: string;
@@ -761,6 +780,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          category?: string | null;
           cover_image?: string | null;
           created_at?: string;
           description?: string;
@@ -1163,6 +1183,7 @@ export type Database = {
         Returns: undefined;
       };
       read_admin_programs: { Args: { p_id?: string }; Returns: Json };
+      read_public_achievement_projects: { Args: never; Returns: Json };
       read_public_organization: { Args: never; Returns: Json };
       read_public_organization_structure: {
         Args: { p_period_id: string };
