@@ -47,16 +47,7 @@ export function psql(sql) {
       encoding: "utf8",
       windowsHide: true,
       timeout: 60000,
-      env: {
-        ...process.env,
-        PGHOST: `db.${target()}.supabase.co`,
-        PGPORT: "5432",
-        PGDATABASE: "postgres",
-        PGUSER: "postgres",
-        PGPASSWORD: required("SUPABASE_DB_PASSWORD"),
-        PGSSLMODE: "require",
-        PGCONNECT_TIMEOUT: "10",
-      },
+      env: { ...process.env, ...psqlEnv() },
     },
   );
   if (r.status !== 0) {
@@ -66,6 +57,21 @@ export function psql(sql) {
     throw Error(code);
   }
   return r.stdout;
+}
+
+// Host langsung Supabase hanya IPv6; SUPABASE_DB_POOLER_HOST membuka jalur session pooler IPv4.
+// dbUrlString dikosongkan agar psql operator tidak pernah mengikuti SUPABASE_DB_URL.
+export function psqlEnv(options = {}) {
+  const { url } = resolveDatabaseTarget({ ...options, dbUrlString: "" });
+  return {
+    PGHOST: url.hostname,
+    PGPORT: "5432",
+    PGDATABASE: "postgres",
+    PGUSER: url.username,
+    PGPASSWORD: decodeURIComponent(url.password),
+    PGSSLMODE: "require",
+    PGCONNECT_TIMEOUT: "10",
+  };
 }
 
 export function redactCredentials(str, extraSecrets = []) {
