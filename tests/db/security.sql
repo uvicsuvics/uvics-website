@@ -25,6 +25,7 @@ do $$declare bad text;begin
    -- Hanya reader publik dengan proyeksi eksplisit.
    'public.read_public_settings()'::regprocedure,
    'public.read_public_program_departments()'::regprocedure,
+   'public.read_public_achievement_projects()'::regprocedure,
    'public.read_public_organization()'::regprocedure,
    'public.read_public_organization_structure(uuid)'::regprocedure);
  if bad is not null then raise exception 'anon can execute non-public function: %',bad;end if;

@@ -1544,5 +1544,373 @@ begin
 end$$;
 reset role;
 
+-- 10. Issue #115 (D40): achievements.project_id (FK on delete set null + index), featured, category, projects.category, proyeksi publik & RLS 3 peran
+do $$
+begin
+  -- Pastikan index FK achievements_project_id_idx ada dan kolom featured default false
+  if not exists (
+    select 1
+    from pg_index i
+    join pg_class idx on idx.oid = i.indexrelid
+    join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+    where i.indrelid = 'public.achievements'::regclass
+      and idx.relname = 'achievements_project_id_idx'
+      and a.attname = 'project_id'
+  ) then
+    raise exception 'achievements_project_id_idx missing on achievements.project_id';
+  end if;
+
+  -- Check constraint category pada achievements & projects (maks 120 karakter, tidak kosong/spasi)
+  begin
+    insert into public.achievements (title, slug, competition_name, ranking, achievement_date, category)
+    values ('Bad Cat', 'bad-cat-ach-blank', 'C', '1', '2026-06-01', '   ');
+    raise exception 'blank achievement category accepted';
+  exception when check_violation then null; end;
+  begin
+    insert into public.achievements (title, slug, competition_name, ranking, achievement_date, category)
+    values ('Bad Cat', 'bad-cat-ach-len', 'C', '1', '2026-06-01', repeat('a', 121));
+    raise exception 'achievement category > 120 accepted';
+  exception when check_violation then null; end;
+  begin
+    insert into public.projects (title, slug, summary, category)
+    values ('Bad Cat', 'bad-cat-proj-blank', 'S', '   ');
+    raise exception 'blank project category accepted';
+  exception when check_violation then null; end;
+  begin
+    insert into public.projects (title, slug, summary, category)
+    values ('Bad Cat', 'bad-cat-proj-len', 'S', repeat('a', 121));
+    raise exception 'project category > 120 accepted';
+  exception when check_violation then null; end;
+
+  -- Nilai batas 120 karakter & default featured = false diterima
+  insert into public.achievements (title, slug, competition_name, ranking, achievement_date, category)
+  values ('Max Cat Ach', 'max-cat-ach', 'C', '1', '2026-06-01', repeat('a', 120));
+  if (select featured from public.achievements where slug = 'max-cat-ach') is distinct from false then
+    raise exception 'achievements.featured default must be false';
+  end if;
+
+  -- Grant kolom eksplisit: project_id mentah tertutup untuk anon & authenticated; helper privat tertutup
+  if has_column_privilege('anon', 'public.achievements', 'project_id', 'SELECT')
+     or has_column_privilege('authenticated', 'public.achievements', 'project_id', 'SELECT') then
+    raise exception 'achievements.project_id direct select must be revoked from anon and authenticated';
+  end if;
+  if not has_column_privilege('anon', 'public.achievements', 'featured', 'SELECT')
+     or not has_column_privilege('anon', 'public.achievements', 'category', 'SELECT')
+     or not has_column_privilege('anon', 'public.projects', 'category', 'SELECT') then
+    raise exception 'anon missing explicit column grants for D40 fields';
+  end if;
+  if has_function_privilege('service_role', 'public.read_public_achievement_projects()', 'EXECUTE')
+     or has_function_privilege('anon', 'private.achievement_project_id(jsonb)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'private.achievement_project_id(jsonb)', 'EXECUTE')
+     or has_function_privilege('service_role', 'private.achievement_project_id(jsonb)', 'EXECUTE') then
+    raise exception 'D40 helper/reader execute privileges mismatch';
+  end if;
+end$$;
+
+-- Admin aktif: validasi input RPC, audit create/update, get_admin_*, tautan project DRAFT/ARCHIVED/PUBLISHED, & on delete set null
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  v_proj_pub uuid := '00000000-0000-4000-8000-000000000731';
+  v_proj_draft uuid := '00000000-0000-4000-8000-000000000732';
+  v_proj_arch uuid := '00000000-0000-4000-8000-000000000733';
+  v_proj_cat jsonb;
+  v_proj_del uuid;
+  v_ach_pub_linked jsonb;
+  v_ach_pub_linked_id uuid;
+  v_ach_draft_linked_id uuid;
+  v_ach_arch_linked_id uuid;
+  v_ach_del_linked_id uuid;
+  v_admin_ach jsonb;
+  v_admin_proj jsonb;
+  v_audit public.audit_logs;
+begin
+  -- Input tidak valid pada create_achievement / update_achievement / create_project
+  begin
+    perform public.create_achievement(jsonb_build_object(
+      'title', 'Bad Proj', 'slug', 'bad-proj-uuid', 'competition_name', 'C', 'ranking', '1', 'achievement_date', '2026-06-02',
+      'project_id', 'not-a-uuid'
+    ));
+    raise exception 'invalid project_id accepted';
+  exception when check_violation then null; end;
+  begin
+    perform public.create_achievement(jsonb_build_object(
+      'title', 'Missing Proj', 'slug', 'missing-proj-fk', 'competition_name', 'C', 'ranking', '1', 'achievement_date', '2026-06-02',
+      'project_id', gen_random_uuid()
+    ));
+    raise exception 'non-existent project_id accepted';
+  exception when foreign_key_violation then null; end;
+  begin
+    perform public.create_achievement(jsonb_build_object(
+      'title', 'Bad Feat', 'slug', 'bad-feat-ach', 'competition_name', 'C', 'ranking', '1', 'achievement_date', '2026-06-02',
+      'featured', 'true'
+    ));
+    raise exception 'non-boolean featured accepted on create_achievement';
+  exception when check_violation then null; end;
+  begin
+    perform public.create_achievement(jsonb_build_object(
+      'title', 'Bad Cat Type', 'slug', 'bad-cat-type-ach', 'competition_name', 'C', 'ranking', '1', 'achievement_date', '2026-06-02',
+      'category', 123
+    ));
+    raise exception 'non-string category accepted on create_achievement';
+  exception when check_violation then null; end;
+  begin
+    perform public.create_project(jsonb_build_object(
+      'title', 'Bad Cat Type', 'slug', 'bad-cat-type-proj', 'summary', 'S',
+      'category', jsonb_build_array('Web')
+    ));
+    raise exception 'non-string category accepted on create_project';
+  exception when check_violation then null; end;
+
+  -- create_project dengan category -> audit changed_fields & get_admin_project
+  v_proj_cat := public.create_project(jsonb_build_object(
+    'title', 'Cat Project', 'slug', 'cat-project', 'summary', 'Ringkasan',
+    'category', 'Web App'
+  ));
+  v_proj_del := (v_proj_cat->>'id')::uuid;
+  if v_proj_cat->>'category' is distinct from 'Web App' then
+    raise exception 'create_project did not store category: %', v_proj_cat;
+  end if;
+  select * into strict v_audit from public.audit_logs where action = 'PROJECT_CREATED' and entity_id = v_proj_del;
+  if v_audit.new_values->'changed_fields' is distinct from '["category"]'::jsonb then
+    raise exception 'PROJECT_CREATED category changed_fields mismatch: %', to_jsonb(v_audit);
+  end if;
+  v_admin_proj := public.get_admin_project(v_proj_del);
+  if v_admin_proj->>'category' is distinct from 'Web App' then
+    raise exception 'get_admin_project missing category: %', v_admin_proj;
+  end if;
+  perform public.update_project(v_proj_del, jsonb_build_object('category', 'Mobile App'));
+  select * into strict v_audit from public.audit_logs where action = 'PROJECT_UPDATED' and entity_id = v_proj_del;
+  if v_audit.new_values->'changed_fields' is distinct from '["category"]'::jsonb then
+    raise exception 'PROJECT_UPDATED category changed_fields mismatch: %', to_jsonb(v_audit);
+  end if;
+  -- Mengirim ulang category yang sama tidak menulis audit tambahan
+  perform public.update_project(v_proj_del, jsonb_build_object('category', 'Mobile App'));
+  if (select count(*) from public.audit_logs where action = 'PROJECT_UPDATED' and entity_id = v_proj_del) <> 1 then
+    raise exception 'no-op project category update wrote duplicate audit';
+  end if;
+
+  -- create_achievement dengan project_id, featured, category -> audit & get_admin_achievement
+  v_ach_pub_linked := public.create_achievement(jsonb_build_object(
+    'title', 'Linked Pub Ach', 'slug', 'linked-pub-ach', 'competition_name', 'Hack', 'ranking', '1', 'achievement_date', '2026-06-10',
+    'project_id', v_proj_pub,
+    'featured', true,
+    'category', 'Hackathon'
+  ));
+  v_ach_pub_linked_id := (v_ach_pub_linked->>'id')::uuid;
+  if v_ach_pub_linked->>'project_id' is distinct from v_proj_pub::text
+     or (v_ach_pub_linked->>'featured')::boolean is not true
+     or v_ach_pub_linked->>'category' is distinct from 'Hackathon' then
+    raise exception 'create_achievement D40 fields mismatch: %', v_ach_pub_linked;
+  end if;
+  select * into strict v_audit from public.audit_logs where action = 'ACHIEVEMENT_CREATED' and entity_id = v_ach_pub_linked_id;
+  if v_audit.new_values->'changed_fields' is distinct from '["category","featured","project_id"]'::jsonb then
+    raise exception 'ACHIEVEMENT_CREATED D40 changed_fields mismatch: %', to_jsonb(v_audit);
+  end if;
+
+  -- update_achievement menolak featured null / non-boolean dan project_id invalid
+  begin
+    perform public.update_achievement(v_ach_pub_linked_id, '{"featured": null}'::jsonb);
+    raise exception 'null featured accepted on update_achievement';
+  exception when check_violation then null; end;
+  begin
+    perform public.update_achievement(v_ach_pub_linked_id, '{"project_id": 42}'::jsonb);
+    raise exception 'numeric project_id accepted on update_achievement';
+  exception when check_violation then null; end;
+
+  -- Achievement PUBLISHED tertaut ke project DRAFT (732) dan project ARCHIVED (733)
+  v_ach_draft_linked_id := (public.create_achievement(jsonb_build_object(
+    'title', 'Linked Draft Proj Ach', 'slug', 'linked-draft-proj-ach', 'competition_name', 'Hack', 'ranking', '2', 'achievement_date', '2026-06-11',
+    'project_id', v_proj_draft,
+    'category', 'UI/UX'
+  ))->>'id')::uuid;
+  v_ach_arch_linked_id := (public.create_achievement(jsonb_build_object(
+    'title', 'Linked Arch Proj Ach', 'slug', 'linked-arch-proj-ach', 'competition_name', 'Hack', 'ranking', '3', 'achievement_date', '2026-06-12',
+    'project_id', v_proj_arch
+  ))->>'id')::uuid;
+  -- Achievement DRAFT tertaut ke project yang akan dihapus
+  v_ach_del_linked_id := (public.create_achievement(jsonb_build_object(
+    'title', 'Linked Del Proj Ach', 'slug', 'linked-del-proj-ach', 'competition_name', 'Hack', 'ranking', '4', 'achievement_date', '2026-06-13',
+    'project_id', v_proj_del
+  ))->>'id')::uuid;
+
+  perform public.publish_achievement(v_ach_pub_linked_id);
+  perform public.publish_achievement(v_ach_draft_linked_id);
+  perform public.publish_achievement(v_ach_arch_linked_id);
+
+  -- get_admin_achievement tetap melihat project_id walaupun project berstatus DRAFT
+  v_admin_ach := public.get_admin_achievement(v_ach_draft_linked_id);
+  if v_admin_ach->>'project_id' is distinct from v_proj_draft::text
+     or v_admin_ach->>'category' is distinct from 'UI/UX'
+     or (v_admin_ach->>'featured')::boolean is not false then
+    raise exception 'get_admin_achievement D40 fields mismatch: %', v_admin_ach;
+  end if;
+
+  -- Hapus project tertaut: achievements.project_id otomatis menjadi NULL (on delete set null)
+  perform public.delete_project(v_proj_del);
+  v_admin_ach := public.get_admin_achievement(v_ach_del_linked_id);
+  if v_admin_ach->>'project_id' is not null then
+    raise exception 'delete_project did not set achievements.project_id to null: %', v_admin_ach;
+  end if;
+
+  -- Update achievement mengubah category, featured, dan project_id (audit urut abjad)
+  perform public.update_achievement(v_ach_del_linked_id, jsonb_build_object(
+    'project_id', v_proj_pub,
+    'featured', true,
+    'category', 'AI'
+  ));
+  select * into strict v_audit from public.audit_logs where action = 'ACHIEVEMENT_UPDATED' and entity_id = v_ach_del_linked_id;
+  if v_audit.new_values->'changed_fields' is distinct from '["category","featured","project_id"]'::jsonb then
+    raise exception 'ACHIEVEMENT_UPDATED D40 changed_fields mismatch: %', to_jsonb(v_audit);
+  end if;
+  -- Lepas project_id & kosongkan category
+  perform public.update_achievement(v_ach_del_linked_id, '{"project_id": null, "category": null}'::jsonb);
+  v_admin_ach := public.get_admin_achievement(v_ach_del_linked_id);
+  if v_admin_ach->>'project_id' is not null or v_admin_ach->>'category' is not null then
+    raise exception 'update_achievement did not clear project_id/category: %', v_admin_ach;
+  end if;
+  -- Tautkan kembali ke project PUBLISHED dan biarkan DRAFT: proyeksi publik di bawah tidak boleh memuatnya
+  perform public.update_achievement(v_ach_del_linked_id, jsonb_build_object('project_id', v_proj_pub));
+  v_admin_ach := public.get_admin_achievement(v_ach_del_linked_id);
+  if v_admin_ach->>'project_id' is distinct from v_proj_pub::text
+     or v_admin_ach->>'publication_status' is distinct from 'DRAFT' then
+    raise exception 'fixture must be a DRAFT achievement linked to a PUBLISHED project: %', v_admin_ach;
+  end if;
+
+  perform set_config('uvics.d40_ach_pub_linked', v_ach_pub_linked_id::text, true);
+  perform set_config('uvics.d40_ach_draft_linked', v_ach_draft_linked_id::text, true);
+  perform set_config('uvics.d40_ach_arch_linked', v_ach_arch_linked_id::text, true);
+  perform set_config('uvics.d40_ach_del_linked', v_ach_del_linked_id::text, true);
+end$$;
+reset role;
+
+-- Proyeksi publik & penolakan project_id mentah pada anon & authenticated non-admin
+set local role anon;
+do $$
+declare
+  v_map jsonb;
+  v_pub text := current_setting('uvics.d40_ach_pub_linked');
+  v_draft text := current_setting('uvics.d40_ach_draft_linked');
+  v_arch text := current_setting('uvics.d40_ach_arch_linked');
+  v_unpublished text := current_setting('uvics.d40_ach_del_linked');
+begin
+  begin
+    perform project_id from public.achievements;
+    raise exception 'anon read raw achievements.project_id';
+  exception when insufficient_privilege then null; end;
+
+  if not exists (select from public.achievements where id = v_pub::uuid and featured = true and category = 'Hackathon') then
+    raise exception 'anon cannot read featured/category on published achievement';
+  end if;
+  perform category from public.projects;
+
+  v_map := public.read_public_achievement_projects();
+  if v_map->v_pub is distinct from jsonb_build_object('id', '00000000-0000-4000-8000-000000000731'::uuid, 'slug', 'published-proj', 'title', 'Published Proj')
+     or v_map ? v_draft
+     or v_map ? v_arch then
+    raise exception 'anon read_public_achievement_projects leaked non-PUBLISHED project or missed PUBLISHED: %', v_map;
+  end if;
+  if v_map ? v_unpublished then
+    raise exception 'anon read_public_achievement_projects leaked DRAFT achievement: %', v_map;
+  end if;
+end$$;
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000002"}', true);
+set local role authenticated;
+do $$
+declare
+  v_map jsonb;
+  v_pub text := current_setting('uvics.d40_ach_pub_linked');
+  v_draft text := current_setting('uvics.d40_ach_draft_linked');
+  v_arch text := current_setting('uvics.d40_ach_arch_linked');
+  v_unpublished text := current_setting('uvics.d40_ach_del_linked');
+begin
+  begin
+    perform project_id from public.achievements;
+    raise exception 'non-admin authenticated read raw achievements.project_id';
+  exception when insufficient_privilege then null; end;
+
+  v_map := public.read_public_achievement_projects();
+  if v_map->v_pub is null or v_map ? v_draft or v_map ? v_arch then
+    raise exception 'non-admin read_public_achievement_projects mismatch: %', v_map;
+  end if;
+  if v_map ? v_unpublished then
+    raise exception 'non-admin read_public_achievement_projects leaked DRAFT achievement: %', v_map;
+  end if;
+end$$;
+reset role;
+
+-- Saat project DRAFT (732) diterbitkan, relasinya muncul; saat diarsipkan kembali, relasinya hilang dari proyeksi publik
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+select public.publish_project('00000000-0000-4000-8000-000000000732'::uuid);
+reset role;
+
+set local role anon;
+do $$
+begin
+  if not (public.read_public_achievement_projects() ? current_setting('uvics.d40_ach_draft_linked')) then
+    raise exception 'published project relation did not appear in read_public_achievement_projects';
+  end if;
+end$$;
+reset role;
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+select public.archive_project('00000000-0000-4000-8000-000000000732'::uuid);
+reset role;
+
+set local role anon;
+do $$
+begin
+  if public.read_public_achievement_projects() ? current_setting('uvics.d40_ach_draft_linked') then
+    raise exception 'archived project relation stayed visible in read_public_achievement_projects';
+  end if;
+end$$;
+reset role;
+
+-- Atomisitas D40: kegagalan audit membatalkan perubahan project_id, featured, dan category
+create function public.fail_d40_audit_fixture() returns trigger language plpgsql as $$
+begin
+  raise exception 'd40 audit fixture failure';
+end$$;
+create trigger fail_d40_audit_fixture before insert on public.audit_logs for each row execute function public.fail_d40_audit_fixture();
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.update_achievement(
+      current_setting('uvics.d40_ach_pub_linked')::uuid,
+      '{"project_id": null, "featured": false, "category": "Rollback"}'::jsonb
+    );
+    raise exception 'D40 update_achievement without audit succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'd40 audit fixture failure' then raise; end if;
+  end;
+  begin
+    perform public.update_project('00000000-0000-4000-8000-000000000731'::uuid, '{"category": "Rollback"}'::jsonb);
+    raise exception 'D40 update_project without audit succeeded';
+  exception when raise_exception then
+    if sqlerrm <> 'd40 audit fixture failure' then raise; end if;
+  end;
+end$$;
+reset role;
+drop trigger fail_d40_audit_fixture on public.audit_logs;
+drop function public.fail_d40_audit_fixture();
+
+do $$
+begin
+  if (select project_id from public.achievements where id = current_setting('uvics.d40_ach_pub_linked')::uuid) is distinct from '00000000-0000-4000-8000-000000000731'::uuid
+     or (select featured from public.achievements where id = current_setting('uvics.d40_ach_pub_linked')::uuid) is not true
+     or (select category from public.achievements where id = current_setting('uvics.d40_ach_pub_linked')::uuid) is distinct from 'Hackathon'
+     or (select category from public.projects where id = '00000000-0000-4000-8000-000000000731'::uuid) is not null then
+    raise exception 'D40 changes were not rolled back atomically upon audit failure';
+  end if;
+end$$;
+
 rollback;
 
