@@ -7,6 +7,7 @@ vi.mock("@/lib/auth/admin", () => ({ requireAdmin }));
 
 import { getPublicAchievementBySlug, listPublicAchievements } from "@/lib/backend/content";
 import {
+  adminAchievementDto,
   archiveAchievement,
   archiveCompetition,
   archiveProject,
@@ -38,6 +39,15 @@ const fail = (code: string, hint?: string | null): Result => ({
   data: null,
   error: { code, hint: hint ?? null },
 });
+
+const validAchievement = {
+  title: "A",
+  slug: "a",
+  competition_name: "C",
+  ranking: "1",
+  achievement_date: "2026-11-15",
+};
+const validProject = { title: "P", slug: "p", summary: "S" };
 
 function fakeClient({ query = ok(null), rpc = ok(null) }: { query?: Result; rpc?: Result } = {}) {
   const calls: Array<[string, unknown[]]> = [];
@@ -111,10 +121,15 @@ const achievementRow = {
   achievement_date: "2026-11-15",
   description: "Menang lomba",
   cover_image: MEDIA_A,
+  featured: true,
+  category: "Hackathon",
   publication_status: "DRAFT" as const,
   created_at: TS,
   updated_at: TS,
 };
+
+// Hasil RPC mutasi memuat baris achievements lengkap, termasuk project_id (D40).
+const achievementRpcRow = { ...achievementRow, project_id: PROJ_ID };
 
 const memberDtoRow = {
   id: MEMBER_ROW_ID,
@@ -125,7 +140,7 @@ const memberDtoRow = {
 };
 
 const achievementDetailRow = {
-  ...achievementRow,
+  ...achievementRpcRow,
   certificate_file: MEDIA_B,
   members: [memberDtoRow],
 };
@@ -136,6 +151,7 @@ const projectRow = {
   slug: "uvics-portal",
   summary: "Portal web resmi",
   description: "Deskripsi lengkap",
+  category: "Web",
   cover_image: MEDIA_A,
   project_url: "https://uvics.id",
   repository_url: "https://github.com/uvicsuvics/uvics-website",
@@ -343,7 +359,7 @@ describe("admin content listing and detail reads (#114)", () => {
     await rejectsWith(getAdminProject(fakeClient({ rpc: fail("P0002") }).client, PROJ_ID), "NOT_FOUND");
 
     await rejectsWith(
-      getAdminAchievement(fakeClient({ rpc: ok({ ...achievementRow, members: "bad" }) }).client, ACH_ID),
+      getAdminAchievement(fakeClient({ rpc: ok({ ...achievementRpcRow, members: "bad" }) }).client, ACH_ID),
       "SERVICE_UNAVAILABLE",
     );
     await rejectsWith(
@@ -390,7 +406,7 @@ describe("admin content mutations (#114)", () => {
     expect((await archiveCompetition(archComp.client, COMP_ID)).publication_status).toBe("ARCHIVED");
     expect(archComp.rpc).toHaveBeenCalledWith("archive_competition", { p_id: COMP_ID });
 
-    const createAch = fakeClient({ rpc: ok(achievementRow) });
+    const createAch = fakeClient({ rpc: ok(achievementRpcRow) });
     await createAchievement(createAch.client, {
       title: "Juara 1 Hackathon",
       slug: "juara-1-hackathon",
@@ -407,7 +423,7 @@ describe("admin content mutations (#114)", () => {
       }),
     });
 
-    const updateAch = fakeClient({ rpc: ok({ ...achievementRow, ranking: "Juara 2" }) });
+    const updateAch = fakeClient({ rpc: ok({ ...achievementRpcRow, ranking: "Juara 2" }) });
     expect((await updateAchievement(updateAch.client, ACH_ID, { ranking: "Juara 2" })).ranking).toBe("Juara 2");
     expect(updateAch.rpc).toHaveBeenCalledWith("update_achievement", {
       p_id: ACH_ID,
@@ -426,7 +442,7 @@ describe("admin content mutations (#114)", () => {
     expect(pubAchRpc).toHaveBeenNthCalledWith(1, "publish_achievement", { p_id: ACH_ID });
     expect(pubAchRpc).toHaveBeenNthCalledWith(2, "get_admin_achievement", { p_id: ACH_ID });
 
-    const archAch = fakeClient({ rpc: ok({ ...achievementRow, publication_status: "ARCHIVED" }) });
+    const archAch = fakeClient({ rpc: ok({ ...achievementRpcRow, publication_status: "ARCHIVED" }) });
     expect((await archiveAchievement(archAch.client, ACH_ID)).publication_status).toBe("ARCHIVED");
 
     const createProj = fakeClient({ rpc: ok(projectRow) });
@@ -477,7 +493,7 @@ describe("admin content mutations (#114)", () => {
       p_changes: { title: "Hanya Judul" },
     });
 
-    const ach = fakeClient({ rpc: ok(achievementRow) });
+    const ach = fakeClient({ rpc: ok(achievementRpcRow) });
     await updateAchievement(ach.client, ACH_ID, { ranking: "Juara 3" });
     expect(ach.rpc).toHaveBeenCalledWith("update_achievement", {
       p_id: ACH_ID,
@@ -675,6 +691,116 @@ describe("admin content mutations (#114)", () => {
   });
 });
 
+describe("duplicate members (#114)", () => {
+  // UUID dengan huruf supaya beda kapitalisasi benar-benar teruji.
+  const HEX_ID = "abcdef00-0000-4000-8000-00000000abcd";
+  const runs: Array<[string, (c: SupabaseClient<Database>, members: unknown) => Promise<unknown>]> = [
+    ["createAchievement", (c, members) => createAchievement(c, { ...validAchievement, members })],
+    ["updateAchievement", (c, members) => updateAchievement(c, ACH_ID, { members })],
+    ["createProject", (c, members) => createProject(c, { ...validProject, members })],
+    ["updateProject", (c, members) => updateProject(c, PROJ_ID, { members })],
+  ];
+
+  it.each(runs)("%s rejects a repeated member_id on the members field, ignoring case", async (_name, run) => {
+    for (const second of [HEX_ID, HEX_ID.toUpperCase()]) {
+      const { client, rpc } = fakeClient();
+      const err = await rejectsWith(
+        run(client, [{ member_id: HEX_ID, role: "Ketua" }, { member_id: second }]),
+        "VALIDATION_ERROR",
+      );
+      expect(err.details.fieldErrors).toEqual({
+        members: ["Member yang sama tidak boleh dipilih lebih dari sekali."],
+      });
+      expect(rpc).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(runs)("%s accepts distinct members and several non-member participants", async (name, run) => {
+    const members = [
+      { member_id: HEX_ID },
+      { member_id: MEMBER_ID },
+      { member_name: "Peserta Luar" },
+      { member_id: null, member_name: "Peserta Luar" },
+    ];
+    const row = name.endsWith("Achievement") ? achievementRpcRow : projectRow;
+    const { client, rpc } = fakeClient({ rpc: ok(row) });
+    await run(client, members);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("D40 fields in the admin API (#114, #115)", () => {
+  it("lists achievements with exactly the DTO columns, never * or the ungranted project_id", async () => {
+    const { client, calls } = fakeClient({ query: ok([achievementRpcRow]) });
+    const [item] = await listAdminAchievements(client);
+    const columns = String(calls.find(([m]) => m === "select")?.[1][0]).split(",");
+    expect(columns).not.toContain("*");
+    expect(columns).not.toContain("project_id");
+    expect([...columns].sort()).toEqual(Object.keys(adminAchievementDto.shape).sort());
+    expect(item).toEqual(achievementRow);
+  });
+
+  it("returns project_id from the detail and mutation RPCs", async () => {
+    const detail = await getAdminAchievement(fakeClient({ rpc: ok(achievementDetailRow) }).client, ACH_ID);
+    expect(detail).toEqual(achievementDetailRow);
+
+    const client = () => fakeClient({ rpc: ok(achievementRpcRow) }).client;
+    expect(await createAchievement(client(), validAchievement)).toEqual(achievementRpcRow);
+    expect(await updateAchievement(client(), ACH_ID, { title: "A" })).toEqual(achievementRpcRow);
+    expect(await archiveAchievement(client(), ACH_ID)).toEqual(achievementRpcRow);
+  });
+
+  it("returns category from project list and detail", async () => {
+    const [item] = await listAdminProjects(fakeClient({ query: ok([projectRow]) }).client);
+    expect(item.category).toBe("Web");
+    const detail = await getAdminProject(fakeClient({ rpc: ok(projectDetailRow) }).client, PROJ_ID);
+    expect(detail.category).toBe("Web");
+  });
+
+  it("sends D40 inputs to the create and update RPCs, including explicit false and null", async () => {
+    const d40 = { project_id: PROJ_ID, featured: true, category: "Hackathon" };
+    const create = fakeClient({ rpc: ok(achievementRpcRow) });
+    await createAchievement(create.client, { ...validAchievement, ...d40 });
+    expect(create.rpc).toHaveBeenCalledWith("create_achievement", {
+      p_values: { ...validAchievement, description: "", ...d40 },
+    });
+
+    const cleared = { project_id: null, featured: false, category: null };
+    const update = fakeClient({ rpc: ok(achievementRpcRow) });
+    await updateAchievement(update.client, ACH_ID, cleared);
+    expect(update.rpc).toHaveBeenCalledWith("update_achievement", { p_id: ACH_ID, p_changes: cleared });
+
+    const createProj = fakeClient({ rpc: ok(projectRow) });
+    await createProject(createProj.client, { ...validProject, category: "Web" });
+    expect(createProj.rpc).toHaveBeenCalledWith("create_project", {
+      p_values: expect.objectContaining({ category: "Web" }),
+    });
+
+    const project = fakeClient({ rpc: ok(projectRow) });
+    await updateProject(project.client, PROJ_ID, { category: null });
+    expect(project.rpc).toHaveBeenCalledWith("update_project", {
+      p_id: PROJ_ID,
+      p_changes: { category: null },
+    });
+  });
+
+  it("rejects unknown fields on every create and update schema", async () => {
+    const { client, rpc } = fakeClient();
+    const extra = { extra_field: true };
+    for (const run of [
+      () => createCompetition(client, { title: "L", slug: "l", organizer: "O", ...extra }),
+      () => updateCompetition(client, COMP_ID, { title: "L", ...extra }),
+      () => createAchievement(client, { ...validAchievement, ...extra }),
+      () => updateAchievement(client, ACH_ID, { title: "A", ...extra }),
+      () => createProject(client, { ...validProject, ...extra }),
+      () => updateProject(client, PROJ_ID, { title: "P", ...extra }),
+    ]) {
+      await rejectsWith(run(), "VALIDATION_ERROR");
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("public achievement certificate privacy boundary (#114)", () => {
   it("never selects certificate_file in public achievement list or detail queries", async () => {
     const listClient = fakeClient({ query: ok([], 0) });
@@ -682,7 +808,11 @@ describe("public achievement certificate privacy boundary (#114)", () => {
     const listSelect = String(listClient.calls.find(([m]) => m === "select")?.[1][0]);
     expect(listSelect).not.toMatch(/certificate_file|\*/);
 
-    const detailClient = fakeClient({ query: ok({ ...achievementRow, achievement_members: [] }) });
+    // Detail publik juga memanggil RPC read_public_achievement_projects (D40).
+    const detailClient = fakeClient({
+      query: ok({ ...achievementRow, achievement_members: [] }),
+      rpc: ok({}),
+    });
     const detail = await getPublicAchievementBySlug(detailClient.client, "juara-1-hackathon");
     const detailSelect = String(detailClient.calls.find(([m]) => m === "select")?.[1][0]);
     expect(detailSelect).not.toMatch(/certificate_file|\*/);

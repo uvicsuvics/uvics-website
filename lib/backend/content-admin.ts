@@ -26,7 +26,17 @@ const MEDIA_INVALID_MESSAGE = "Referensi media tidak valid atau tidak dapat dipa
 const COMPETITION_DATE_MESSAGE = "Batas pendaftaran harus sebelum atau sama dengan tanggal lomba.";
 const PROJECT_DATE_MESSAGE = "Tanggal mulai harus sebelum atau sama dengan tanggal selesai.";
 
+// Tanpa project_id: kolom itu tidak di-grant ke authenticated (D40), jadi select("*") gagal 42501.
+const ADMIN_ACHIEVEMENT_FIELDS =
+  "id,title,slug,competition_name,organizer,level,ranking,achievement_date,description,cover_image,featured,category,publication_status,created_at,updated_at";
+
 export const publicationStatusSchema = z.enum(Constants.public.Enums.content_status);
+
+// Ditolak di sini supaya 23505 dari RPC hanya berarti slug duplikat, tanpa mencocokkan teks error (#121).
+const membersSchema = z.array(contentMemberSchema).refine((members) => {
+  const ids = members.flatMap((m) => (m.member_id ? [m.member_id.toLowerCase()] : []));
+  return new Set(ids).size === ids.length;
+}, "Member yang sama tidak boleh dipilih lebih dari sekali.");
 
 const hasValidCompetitionDates = (v: {
   registration_deadline?: string | null;
@@ -64,16 +74,18 @@ export const createAchievementSchema = z
   .object({
     ...achievementSchema.shape,
     certificate_file: z.uuid().nullable().optional(),
-    members: z.array(contentMemberSchema).optional(),
+    members: membersSchema.optional(),
   })
   .strict();
 
 export const updateAchievementSchema = z
   .object({
     ...achievementSchema.shape,
+    // Tanpa .default() agar partial update tidak mencabut featured atau mengosongkan description.
     description: z.string().trim().max(20000),
+    featured: z.boolean(),
     certificate_file: z.uuid().nullable(),
-    members: z.array(contentMemberSchema),
+    members: membersSchema,
   })
   .partial()
   .strict()
@@ -82,7 +94,7 @@ export const updateAchievementSchema = z
 export const createProjectSchema = z
   .object({
     ...projectSchema.shape,
-    members: z.array(contentMemberSchema).optional(),
+    members: membersSchema.optional(),
   })
   .strict()
   .refine(hasValidProjectDates, {
@@ -96,7 +108,7 @@ export const updateProjectSchema = z
     description: z.string().trim().max(20000),
     status: projectStatusSchema,
     featured: z.boolean(),
-    members: z.array(contentMemberSchema),
+    members: membersSchema,
   })
   .partial()
   .strict()
@@ -154,12 +166,19 @@ export const adminAchievementDto = z.object({
   achievement_date: calendarDateSchema,
   description: z.string(),
   cover_image: z.string().nullable(),
+  featured: z.boolean(),
+  category: z.string().nullable(),
   publication_status: publicationStatusSchema,
   created_at: datetimeSchema,
   updated_at: datetimeSchema,
 });
 
-export const adminAchievementDetailDto = adminAchievementDto.extend({
+// Hasil RPC mutasi: project_id hanya tersedia lewat RPC, tidak di daftar (D40).
+export const adminAchievementMutationDto = adminAchievementDto.extend({
+  project_id: z.uuid().nullable(),
+});
+
+export const adminAchievementDetailDto = adminAchievementMutationDto.extend({
   certificate_file: z.string().nullable(),
   members: z.array(adminContentMemberDto),
 });
@@ -170,6 +189,7 @@ export const adminProjectDto = z.object({
   slug: z.string(),
   summary: z.string(),
   description: z.string(),
+  category: z.string().nullable(),
   cover_image: z.string().nullable(),
   project_url: z.string().nullable(),
   repository_url: z.string().nullable(),
@@ -189,6 +209,7 @@ export const adminProjectDetailDto = adminProjectDto.extend({
 export type AdminContentMemberDto = z.output<typeof adminContentMemberDto>;
 export type AdminCompetitionDto = z.output<typeof adminCompetitionDto>;
 export type AdminAchievementDto = z.output<typeof adminAchievementDto>;
+export type AdminAchievementMutationDto = z.output<typeof adminAchievementMutationDto>;
 export type AdminAchievementDetailDto = z.output<typeof adminAchievementDetailDto>;
 export type AdminProjectDto = z.output<typeof adminProjectDto>;
 export type AdminProjectDetailDto = z.output<typeof adminProjectDetailDto>;
@@ -329,7 +350,7 @@ export async function listAdminAchievements(
   await requireAdmin(client);
   const filter = parseQuery(adminAchievementFilterSchema, raw);
 
-  let query = client.from("achievements").select("*");
+  let query = client.from("achievements").select(ADMIN_ACHIEVEMENT_FIELDS);
   if (filter.search) {
     query = query.or(`title.ilike.%${filter.search}%,competition_name.ilike.%${filter.search}%`);
   }
@@ -473,7 +494,7 @@ export async function archiveCompetition(
 export async function createAchievement(
   client: Client,
   input: unknown,
-): Promise<AdminAchievementDto> {
+): Promise<AdminAchievementMutationDto> {
   await requireAdmin(client);
   const parsed = parseInput(createAchievementSchema, input);
   const mediaFields: MediaField[] = [
@@ -485,7 +506,7 @@ export async function createAchievement(
     p_values: parsed as Json,
   });
   if (error) contentWriteError(error, mediaFields);
-  return parseDto(adminAchievementDto, data);
+  return parseDto(adminAchievementMutationDto, data);
 }
 
 /** Memperbarui prestasi melalui RPC ter-audit `update_achievement`. */
@@ -493,7 +514,7 @@ export async function updateAchievement(
   client: Client,
   id: string,
   input: unknown,
-): Promise<AdminAchievementDto> {
+): Promise<AdminAchievementMutationDto> {
   await requireAdmin(client);
   assertId(id);
   const parsed = parseInput(updateAchievementSchema, input);
@@ -507,7 +528,7 @@ export async function updateAchievement(
     p_changes: parsed as Json,
   });
   if (error) contentWriteError(error, mediaFields);
-  return parseDto(adminAchievementDto, data);
+  return parseDto(adminAchievementMutationDto, data);
 }
 
 /** Menerbitkan prestasi melalui RPC ter-audit `publish_achievement` dan mengembalikan detail terbaru. */
@@ -527,13 +548,13 @@ export async function publishAchievement(
 export async function archiveAchievement(
   client: Client,
   id: string,
-): Promise<AdminAchievementDto> {
+): Promise<AdminAchievementMutationDto> {
   await requireAdmin(client);
   assertId(id);
 
   const { data, error } = await client.rpc("archive_achievement", { p_id: id });
   if (error) databaseError(error);
-  return parseDto(adminAchievementDto, data);
+  return parseDto(adminAchievementMutationDto, data);
 }
 
 /** Membuat project baru berstatus publikasi `DRAFT` melalui RPC ter-audit `create_project`. */
