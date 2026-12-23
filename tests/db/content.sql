@@ -1729,7 +1729,7 @@ begin
     'title', 'Linked Arch Proj Ach', 'slug', 'linked-arch-proj-ach', 'competition_name', 'Hack', 'ranking', '3', 'achievement_date', '2026-06-12',
     'project_id', v_proj_arch
   ))->>'id')::uuid;
-  -- Achievement DRAFT tertaut ke project PUBLISHED (731)
+  -- Achievement DRAFT tertaut ke project yang akan dihapus
   v_ach_del_linked_id := (public.create_achievement(jsonb_build_object(
     'title', 'Linked Del Proj Ach', 'slug', 'linked-del-proj-ach', 'competition_name', 'Hack', 'ranking', '4', 'achievement_date', '2026-06-13',
     'project_id', v_proj_del
@@ -1770,6 +1770,13 @@ begin
   if v_admin_ach->>'project_id' is not null or v_admin_ach->>'category' is not null then
     raise exception 'update_achievement did not clear project_id/category: %', v_admin_ach;
   end if;
+  -- Tautkan kembali ke project PUBLISHED dan biarkan DRAFT: proyeksi publik di bawah tidak boleh memuatnya
+  perform public.update_achievement(v_ach_del_linked_id, jsonb_build_object('project_id', v_proj_pub));
+  v_admin_ach := public.get_admin_achievement(v_ach_del_linked_id);
+  if v_admin_ach->>'project_id' is distinct from v_proj_pub::text
+     or v_admin_ach->>'publication_status' is distinct from 'DRAFT' then
+    raise exception 'fixture must be a DRAFT achievement linked to a PUBLISHED project: %', v_admin_ach;
+  end if;
 
   perform set_config('uvics.d40_ach_pub_linked', v_ach_pub_linked_id::text, true);
   perform set_config('uvics.d40_ach_draft_linked', v_ach_draft_linked_id::text, true);
@@ -1786,6 +1793,7 @@ declare
   v_pub text := current_setting('uvics.d40_ach_pub_linked');
   v_draft text := current_setting('uvics.d40_ach_draft_linked');
   v_arch text := current_setting('uvics.d40_ach_arch_linked');
+  v_unpublished text := current_setting('uvics.d40_ach_del_linked');
 begin
   begin
     perform project_id from public.achievements;
@@ -1803,6 +1811,9 @@ begin
      or v_map ? v_arch then
     raise exception 'anon read_public_achievement_projects leaked non-PUBLISHED project or missed PUBLISHED: %', v_map;
   end if;
+  if v_map ? v_unpublished then
+    raise exception 'anon read_public_achievement_projects leaked DRAFT achievement: %', v_map;
+  end if;
 end$$;
 reset role;
 
@@ -1814,6 +1825,7 @@ declare
   v_pub text := current_setting('uvics.d40_ach_pub_linked');
   v_draft text := current_setting('uvics.d40_ach_draft_linked');
   v_arch text := current_setting('uvics.d40_ach_arch_linked');
+  v_unpublished text := current_setting('uvics.d40_ach_del_linked');
 begin
   begin
     perform project_id from public.achievements;
@@ -1823,6 +1835,9 @@ begin
   v_map := public.read_public_achievement_projects();
   if v_map->v_pub is null or v_map ? v_draft or v_map ? v_arch then
     raise exception 'non-admin read_public_achievement_projects mismatch: %', v_map;
+  end if;
+  if v_map ? v_unpublished then
+    raise exception 'non-admin read_public_achievement_projects leaked DRAFT achievement: %', v_map;
   end if;
 end$$;
 reset role;

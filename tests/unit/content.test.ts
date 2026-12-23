@@ -315,4 +315,18 @@ describe("public content queries", () => {
     await expect(listPublicAchievements(fakeClient({ data: null, error: { code: "PGRST103" }, count: null }).client, { page: "99" })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(listPublicProjects(fakeClient({ data: null, error: { code: "08006" }, count: null }).client, {})).rejects.toBeInstanceOf(AppError);
   });
+
+  it("forwards read_public_achievement_projects failures as AppError", async () => {
+    const id = "00000000-0000-4000-8000-000000000721";
+    // data {} valid dan kode 42501: tanpa penerusan error, prestasi lolos dengan project null
+    const denied = { data: {}, error: { code: "42501" } };
+    for (const request of [
+      listPublicAchievements(fakeClient({ data: [{ id }], error: null, count: 1 }, denied).client, {}),
+      getPublicAchievementBySlug(fakeClient({ data: { id }, error: null, count: null }, denied).client, "a"),
+    ]) {
+      const failure = await request.catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(AppError);
+      expect(failure).toMatchObject({ code: "FORBIDDEN" });
+    }
+  });
 });
