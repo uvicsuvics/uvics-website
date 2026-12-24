@@ -24,10 +24,15 @@ export function serviceKey() {
     process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
   );
 }
+const cloudNameSchema = z.string().regex(/^[a-z0-9_-]+$/);
+/** Nama cloud saja, untuk URL gambar publik; null bila belum diatur supaya halaman publik tetap tampil. */
+export function cloudinaryCloudName(): string | null {
+  return cloudNameSchema.safeParse(process.env.CLOUDINARY_CLOUD_NAME).data ?? null;
+}
 export function cloudinaryEnv() {
   return checked(
     z.object({
-      cloud_name: z.string().regex(/^[a-z0-9_-]+$/),
+      cloud_name: cloudNameSchema,
       api_key: z.string().min(1),
       api_secret: z.string().min(1),
     }),

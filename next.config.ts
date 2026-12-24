@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
   },
   images: {
     remotePatterns: [
+      // Salinan publik gambar konten (#88); lihat lib/media/published-image.ts.
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
+        port: "",
+        pathname: "/*/image/upload/*/v1/uvics/published/*",
+        search: "",
+      },
       {
         protocol: "https",
         hostname: "images.unsplash.com",

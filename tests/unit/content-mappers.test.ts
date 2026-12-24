@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toAchievement, toCompetition, toProject } from "@/lib/services/contentMappers";
 
 const MEDIA = "00000000-0000-4000-8000-000000000901";
+const MEDIA_URL = `https://res.cloudinary.com/uvics-uji/image/upload/c_limit,w_1600,q_auto,f_auto/v1/uvics/published/${MEDIA}`;
 const TIMESTAMPS = { created_at: "2026-01-01T00:00:00+00:00", updated_at: "2026-01-02T00:00:00+00:00" };
 // Kolom yang tidak boleh lolos ke DTO publik walau suatu saat ikut terbaca (D02, D21, D40).
 const PRIVATE = { publication_status: "PUBLISHED", project_id: "p-raw", member_id: "m-raw", certificate_file: "c-raw" };
@@ -62,9 +63,12 @@ const projectRow: Parameters<typeof toProject>[0] = {
   project_members: [],
 };
 
+beforeEach(() => vi.stubEnv("CLOUDINARY_CLOUD_NAME", "uvics-uji"));
+afterEach(() => vi.unstubAllEnvs());
+
 // `toEqual` atas objek utuh: field tambahan atau yang hilang sama-sama menggagalkan tes.
 describe("mapper konten publik", () => {
-  it("toCompetition memetakan setiap field; referensi media menjadi null (K1, #88)", () => {
+  it("toCompetition memetakan setiap field; referensi media menjadi URL publik (#88)", () => {
     expect(toCompetition({ ...competitionRow, ...PRIVATE })).toEqual({
       id: competitionRow.id,
       slug: "contoh-lomba",
@@ -77,7 +81,7 @@ describe("mapper konten publik", () => {
       competitionDate: "2026-11-01",
       registrationUrl: "https://example.com/daftar",
       guidebookUrl: "https://example.com/panduan",
-      poster: null,
+      poster: MEDIA_URL,
       teamSize: "3 orang",
       eligibility: "Mahasiswa aktif",
       status: "OPEN",
@@ -97,7 +101,7 @@ describe("mapper konten publik", () => {
         ranking: "Juara 1",
         achievementDate: "2026-08-14",
         description: "Deskripsi",
-        coverImage: null,
+        coverImage: MEDIA_URL,
         category: "Hackathon",
         featured: true,
       },
@@ -115,7 +119,7 @@ describe("mapper konten publik", () => {
         summary: "Ringkasan",
         description: "Deskripsi",
         category: "Aplikasi Web",
-        coverImage: null,
+        coverImage: MEDIA_URL,
         projectUrl: "https://example.com/demo",
         repositoryUrl: "https://example.com/repo",
         startDate: "2026-01-01",
@@ -152,6 +156,13 @@ describe("mapper konten publik", () => {
     expect(Object.entries(empty).filter(([, value]) => value === null).map(([key]) => key).sort()).toEqual([
       "category", "coverImage", "endDate", "projectUrl", "repositoryUrl", "startDate",
     ]);
+  });
+
+  it("tanpa nama cloud, gambar menjadi null supaya ikon pengganti tampil", () => {
+    vi.stubEnv("CLOUDINARY_CLOUD_NAME", undefined);
+    expect(toCompetition(competitionRow).poster).toBeNull();
+    expect(toAchievement(achievementRow).achievement.coverImage).toBeNull();
+    expect(toProject(projectRow).project.coverImage).toBeNull();
   });
 
   it("kategori kompetisi berupa teks kosong (lolos skema backend) dianggap tidak ada", () => {
