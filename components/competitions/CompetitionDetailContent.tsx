@@ -1,9 +1,9 @@
 import Image from 'next/image';
-import { BookOpen, ExternalLink, GraduationCap, Trophy, Users } from 'lucide-react';
+import { BookOpen, CalendarClock, CalendarX, ExternalLink, GraduationCap, Trophy, Users } from 'lucide-react';
 import { DateTile, STATUS_TILE_CLASS, competitionDates } from '@/components/competitions/DateTile';
 import { Button } from '@/components/ui/Button';
 import { formatDate } from '@/lib/format/date';
-import { CONTENT_LEVEL_LABELS } from '@/lib/format/labels';
+import { COMPETITION_REGISTRATION_LABELS, CONTENT_LEVEL_LABELS } from '@/lib/format/labels';
 import type { Competition } from '@/types/competition';
 
 interface CompetitionDetailContentProps {
@@ -14,13 +14,16 @@ const NOT_SET = 'Belum ditentukan';
 
 /**
  * Isi detail kompetisi: poster, deskripsi, syarat dan format di kiri; ringkasan pendaftaran
- * dengan tombol daftar dan guidebook di kanan.
+ * dengan tombol daftar (hanya saat pendaftaran dibuka) atau status pendaftaran, dan guidebook di kanan.
  * @param competition - Kompetisi yang ditampilkan
  */
 export function CompetitionDetailContent({ competition }: CompetitionDetailContentProps) {
   const { poster, title, description, category, level, teamSize, eligibility, registrationUrl, guidebookUrl, status } =
     competition;
   const { primary, secondary } = competitionDates(competition);
+  const isOpen = status === 'OPEN';
+  const canRegister = isOpen && registrationUrl !== null;
+  const ClosedIcon = status === 'UPCOMING' ? CalendarClock : CalendarX;
 
   const summary = [
     { label: secondary.label, value: secondary.date ? formatDate(secondary.date) : NOT_SET },
@@ -60,14 +63,20 @@ export function CompetitionDetailContent({ competition }: CompetitionDetailConte
           ))}
         </dl>
 
-        {(registrationUrl || guidebookUrl) && (
+        {(canRegister || !isOpen || guidebookUrl) && (
           <div className="flex flex-col gap-3">
-            {registrationUrl && (
-              // Tab baru hanya saat pendaftaran dibuka; perilaku CTA per status dibahas di #45.
-              <Button href={registrationUrl} external={status === 'OPEN'} variant="primary" size="lg" className="w-full gap-2">
-                Daftar Sekarang
+            {canRegister && (
+              <Button href={registrationUrl} external variant="primary" size="lg" className="w-full gap-2">
+                {COMPETITION_REGISTRATION_LABELS[status]}
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
               </Button>
+            )}
+            {!isOpen && (
+              // Ukuran dan radius mengikuti Button lg; teks biasa karena tidak ada aksi yang bisa dilakukan.
+              <p className="flex items-center justify-center gap-2 p-4 w-full text-lg font-medium text-center text-balance text-gray-700 bg-muted rounded-lg">
+                <ClosedIcon className="shrink-0 w-4 h-4" aria-hidden="true" />
+                {COMPETITION_REGISTRATION_LABELS[status]}
+              </p>
             )}
             {guidebookUrl && (
               <Button href={guidebookUrl} external variant="outline" size="lg" className="w-full gap-2">
@@ -75,7 +84,7 @@ export function CompetitionDetailContent({ competition }: CompetitionDetailConte
                 Lihat Guidebook
               </Button>
             )}
-            {registrationUrl && (
+            {canRegister && (
               <p className="text-sm text-center text-gray-600">Pendaftaran dilakukan di situs penyelenggara.</p>
             )}
           </div>

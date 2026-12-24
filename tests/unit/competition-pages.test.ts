@@ -7,8 +7,9 @@ import CompetitionsPage from "@/app/(public)/competitions/page";
 import { CompetitionDetailContent } from "@/components/competitions/CompetitionDetailContent";
 import { CompetitionDetailHeader } from "@/components/competitions/CompetitionDetailHeader";
 import { competitionDates } from "@/components/competitions/DateTile";
+import { CompetitionsSection } from "@/components/sections/CompetitionsSection";
 import { UVICS_COMPETITIONS } from "@/data/mock/competitions";
-import type { Competition } from "@/types/competition";
+import type { Competition, CompetitionStatus } from "@/types/competition";
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -118,20 +119,6 @@ describe("halaman detail kompetisi", () => {
     expect(html).not.toContain("Syarat dan format");
   });
 
-  it("tautan daftar hanya membuka tab baru saat pendaftaran dibuka", () => {
-    const base: Competition = {
-      id: "y", slug: "y", title: "Judul Y", organizer: "Penyelenggara Y", description: "Deskripsi Y",
-      category: null, level: null, registrationDeadline: "2026-10-01", competitionDate: "2026-10-15",
-      registrationUrl: "https://contoh.test/daftar", guidebookUrl: null, poster: null, teamSize: null, eligibility: null,
-      status: "CLOSED", featured: false,
-    };
-    const closed = renderToStaticMarkup(createElement(CompetitionDetailContent, { competition: base }));
-    expect(closed).toContain('href="https://contoh.test/daftar"');
-    expect(closed).not.toContain('target="_blank"');
-    const open = renderToStaticMarkup(createElement(CompetitionDetailContent, { competition: { ...base, status: "OPEN" } }));
-    expect(open).toContain('<a href="https://contoh.test/daftar" target="_blank" rel="noopener noreferrer"');
-  });
-
   it("menyorot batas pendaftaran selama masih bisa didaftar, lalu tanggal pelaksanaan", () => {
     const dates = (status: Competition["status"]) =>
       competitionDates({ ...UVICS_COMPETITIONS[0], status, registrationDeadline: "2026-10-01", competitionDate: "2026-11-01" });
@@ -141,6 +128,86 @@ describe("halaman detail kompetisi", () => {
     for (const status of ["ONGOING", "CLOSED", "FINISHED"] as const) {
       expect(dates(status).primary).toEqual({ label: "Pelaksanaan", date: "2026-11-01" });
     }
+  });
+});
+
+describe("pendaftaran kompetisi mengikuti status", () => {
+  const REGISTRATION_URL = "https://contoh.test/daftar";
+  const GUIDEBOOK_URL = "https://contoh.test/panduan";
+  const base: Competition = {
+    id: "y", slug: "y", title: "Judul Y", organizer: "Penyelenggara Y", description: "Deskripsi Y",
+    category: null, level: null, registrationDeadline: "2026-10-01", competitionDate: "2026-10-15",
+    registrationUrl: REGISTRATION_URL, guidebookUrl: null, poster: null, teamSize: null, eligibility: null,
+    status: "OPEN", featured: false,
+  };
+  // Record memaksa status baru di enum mendapat teks yang diharapkan di sini.
+  const CLOSED_TEXT: Record<Exclude<CompetitionStatus, "OPEN">, string> = {
+    UPCOMING: "Pendaftaran Belum Dibuka",
+    ONGOING: "Pendaftaran Ditutup",
+    CLOSED: "Pendaftaran Ditutup",
+    FINISHED: "Pendaftaran Ditutup",
+  };
+  const closedCases = Object.entries(CLOSED_TEXT) as [CompetitionStatus, string][];
+  const detail = (override: Partial<Competition>) =>
+    renderToStaticMarkup(createElement(CompetitionDetailContent, { competition: { ...base, ...override } }));
+  const section = (override: Partial<Competition>) =>
+    renderToStaticMarkup(createElement(CompetitionsSection, { competitions: [{ ...base, ...override }] }));
+
+  it("detail OPEN menautkan pendaftaran di tab baru", () => {
+    const html = detail({ status: "OPEN" });
+    expect(html).toMatch(
+      new RegExp(`<a href="${REGISTRATION_URL}" target="_blank" rel="noopener noreferrer"[^>]*>Daftar Sekarang<`),
+    );
+    expect(html).toContain("Pendaftaran dilakukan di situs penyelenggara.");
+    expect(html).not.toMatch(/Pendaftaran (Ditutup|Belum Dibuka)/);
+  });
+
+  it.each(closedCases)("detail %s menampilkan \"%s\" tanpa tautan pendaftaran", (status, text) => {
+    const html = detail({ status });
+    expect(html).not.toContain(REGISTRATION_URL);
+    expect(html).not.toContain("Daftar Sekarang");
+    expect(html).not.toContain("Pendaftaran dilakukan di situs penyelenggara.");
+    // Teks biasa, bukan tombol disabled atau tautan mati.
+    expect(html).toMatch(new RegExp(`<p[^>]*><svg[^>]*aria-hidden="true"[^>]*>(?:(?!</p>).)*</svg>${text}</p>`));
+    expect(html).not.toMatch(/<button|<a /);
+  });
+
+  it("detail CLOSED tanpa registrationUrl tetap menampilkan status pendaftaran", () => {
+    expect(detail({ status: "CLOSED", registrationUrl: null })).toContain("Pendaftaran Ditutup");
+  });
+
+  it("detail OPEN tanpa registrationUrl tidak menampilkan CTA pendaftaran", () => {
+    const html = detail({ status: "OPEN", registrationUrl: null });
+    expect(html).not.toMatch(/Daftar Sekarang|situs penyelenggara|Pendaftaran (Ditutup|Belum Dibuka)/);
+  });
+
+  it("guidebook tetap tampil setelah pendaftaran ditutup", () => {
+    const html = detail({ status: "CLOSED", guidebookUrl: GUIDEBOOK_URL });
+    expect(html).toContain(`<a href="${GUIDEBOOK_URL}" target="_blank" rel="noopener noreferrer"`);
+    expect(html).not.toContain(REGISTRATION_URL);
+  });
+
+  it.each(["CLOSED", "FINISHED"] as const)("mock %s dengan registrationUrl tidak menautkannya di detail", async (status) => {
+    const competitions = UVICS_COMPETITIONS.filter((c) => c.status === status && c.registrationUrl);
+    expect(competitions.length).toBeGreaterThan(0);
+    for (const { slug, registrationUrl } of competitions) {
+      const html = renderToStaticMarkup(await CompetitionDetailPage({ params: Promise.resolve({ slug }) }));
+      expect(html).not.toContain(registrationUrl);
+    }
+  });
+
+  it("kartu beranda OPEN menautkan pendaftaran di tab baru", () => {
+    const html = section({ status: "OPEN" });
+    expect(html).toContain(`href="${REGISTRATION_URL}"`);
+    expect(html).toContain('aria-label="Daftar Judul Y (buka tab baru)"');
+    expect(html).toContain('href="/competitions/y"');
+  });
+
+  it.each(closedCases)("kartu beranda %s hanya menautkan detail lomba", (status) => {
+    const html = section({ status });
+    expect(html).not.toContain(REGISTRATION_URL);
+    expect(html).not.toContain("Daftar Judul Y");
+    expect(html).toContain('href="/competitions/y"');
   });
 });
 

@@ -165,7 +165,7 @@ export function CompetitionsSection({ competitions }: CompetitionsSectionProps) 
                   <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
                 </Button>
 
-                {comp.registrationUrl && (
+                {comp.status === "OPEN" && comp.registrationUrl && (
                   <Link
                     href={comp.registrationUrl}
                     target="_blank"
