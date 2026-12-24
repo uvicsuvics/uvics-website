@@ -100,8 +100,8 @@ const PROFILE_PAGES = [
   { path: "/organization", title: "Struktur Organisasi | UVICS" },
   { path: "/achievements", title: "Prestasi | UVICS" },
   {
-    path: "/achievements/juara-1-national-ai-hackathon-2026",
-    title: "Juara 1 & Best Technical Innovation | Prestasi UVICS",
+    path: "/achievements/contoh-juara-hackathon",
+    title: "Contoh: Juara 1 Hackathon Nasional | Prestasi UVICS",
   },
   { path: "/competitions", title: "Kompetisi & Kejuaraan | UVICS UNKLAB" },
   {
@@ -117,8 +117,8 @@ const PROFILE_PAGES = [
   },
   { path: "/projects", title: "Project | UVICS" },
   {
-    path: "/projects/klabat-campus-superapp",
-    title: "Klabat Campus SuperApp & Academic Portal | Project UVICS",
+    path: "/projects/contoh-portal-kegiatan",
+    title: "Contoh: Portal Kegiatan Mahasiswa | Project UVICS",
   },
 ];
 
@@ -213,11 +213,87 @@ test("public navigation: unknown and draft competitions render the public not-fo
   }
 });
 
-test("public navigation: unknown achievement and project return a real 404", async ({ page }) => {
-  for (const path of ["/achievements/tidak-ada", "/projects/tidak-ada"]) {
+test("public navigation: achievement filters and pages live in the URL and open a detail", async ({ page }) => {
+  await page.goto("/achievements?page=2");
+  const list = page.locator("#semua-prestasi");
+  await expect(list.getByRole("heading", { level: 3 })).toHaveCount(1);
+  // Mengganti filter kembali ke halaman 1; filter berikutnya mempertahankan filter sebelumnya.
+  await list.getByLabel("Tahun").selectOption("2025");
+  await expect(page).toHaveURL(/\/achievements\?year=2025$/);
+  await list.getByLabel("Kategori").selectOption("Hackathon");
+  await expect(page).toHaveURL(/\/achievements\?year=2025&category=Hackathon$/);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("heading", { level: 3, name: "Contoh: Juara 2 Lomba Internal" })).toBeVisible();
+
+  await list.getByLabel("Level Kompetisi").selectOption("INTERNASIONAL");
+  await expect(list.getByText("Belum ada prestasi untuk filter yang dipilih.")).toBeVisible();
+  await list.getByRole("link", { name: "Reset filter" }).click();
+  await expect(page).toHaveURL(/\/achievements#semua-prestasi$/);
+  await expect(list.getByLabel("Tahun")).toHaveValue("");
+
+  await list.getByRole("link", { name: /Contoh: Juara 1 Hackathon Nasional/ }).click();
+  await expect(page).toHaveURL(/\/achievements\/contoh-juara-hackathon$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Contoh: Juara 1 Hackathon Nasional" })).toBeVisible();
+  await expect(page.locator('a[href="/projects/contoh-portal-kegiatan"]').first()).toBeVisible();
+});
+
+test("public navigation: project filters and pages live in the URL and open a detail", async ({ page }) => {
+  await page.goto("/projects");
+  const list = page.locator("#semua-project");
+  await list.getByRole("navigation", { name: "Navigasi halaman project" }).getByRole("link", { name: /2/ }).first().click();
+  await expect(page).toHaveURL(/\/projects\?page=2#semua-project$/);
+  await expect(list.getByRole("heading", { level: 3 })).toHaveCount(1);
+  await list.getByLabel("Status").selectOption("COMPLETED");
+  await expect(page).toHaveURL(/\/projects\?status=COMPLETED$/);
+  await list.getByRole("link", { name: /Contoh: Portal Kegiatan Mahasiswa/ }).click();
+  await expect(page).toHaveURL(/\/projects\/contoh-portal-kegiatan$/);
+  await expect(page.locator('a[href="/achievements/contoh-juara-hackathon"]').first()).toBeVisible();
+});
+
+test("public navigation: unknown and draft achievement and project return a real 404", async ({ page }) => {
+  for (const path of [
+    "/achievements/tidak-ada",
+    "/achievements/contoh-draf-prestasi",
+    "/projects/tidak-ada",
+    "/projects/contoh-draf-project",
+  ]) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("heading", { level: 1, name: "Halaman tidak ditemukan" })).toBeVisible();
+  }
+});
+
+test("public navigation: achievement and project listings tolerate bad params and reject missing pages", async ({ page }) => {
+  for (const path of ["/achievements", "/projects"]) {
+    expect((await page.goto(`${path}?page=abc&year=abc&category=zzz&status=zzz&level=zzz`))?.status()).toBe(200);
+    await expect(page.getByRole("link", { name: "Reset filter" })).toHaveCount(0);
+    await expect(page.locator("section[id^=semua-] li h3")).toHaveCount(6);
+    // Listing memakai loading.tsx, jadi halaman di luar total menjadi not-found ber-noindex (streamed 200).
+    await page.goto(`${path}?page=99`);
+    await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+    await expect(page.getByRole("heading", { level: 1, name: "Halaman tidak ditemukan" })).toBeVisible();
+  }
+});
+
+test("public navigation: public HTML and RSC payloads carry no private fields or drafts", async ({ request }) => {
+  const PRIVATE = /member_?id|project_?id|publication_?status|certificate_?file|contoh-draf|Contoh: Draf|00000000-0000-4000-8000-000000002001/i;
+  for (const path of [
+    "/",
+    "/competitions",
+    "/competitions/contoh-hackathon-nasional",
+    "/achievements",
+    "/achievements/contoh-juara-hackathon",
+    "/achievements/contoh-juara-desain",
+    "/projects",
+    "/projects/contoh-portal-kegiatan",
+  ]) {
+    for (const headers of [undefined, { RSC: "1" }]) {
+      const response = await request.get(path, { headers });
+      expect(response.ok()).toBe(true);
+      const body = await response.text();
+      expect(body).toContain("Contoh: ");
+      expect(PRIVATE.exec(body)?.[0], `${path} ${JSON.stringify(headers)}`).toBeUndefined();
+    }
   }
 });
 

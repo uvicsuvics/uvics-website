@@ -179,23 +179,33 @@ Berlaku untuk `lib/backend/content.ts` (competition, achievement, project). Fiel
 - **Pencarian:** competition mencari `title` dan `organizer`, achievement mencari `title` dan `competition_name`, project mencari `title`. Karakter `, ( ) " ' \ * % _ :` dibuang dari kata kunci; hasil kosong berarti tanpa filter.
 - **Pagination:** page di luar total baris (PostgREST `PGRST103`) menghasilkan `NOT_FOUND` 404. Mapping ini ada di `databaseError()` sehingga berlaku untuk semua domain.
 
-Pemetaan DTO competition ke `Competition` di `types/competition.ts` (kontrak #24). Mapper `toCompetition` ditulis #26 saat sumber service berpindah dari mock ke backend; langkahnya ada di [konvensi frontend](frontend-convention.md) §11:
+Pemetaan DTO competition ke `Competition` di `types/competition.ts` (kontrak #24) dikerjakan `toCompetition` di `lib/services/contentMappers.ts` (#26); langkah migrasinya ada di [konvensi frontend](frontend-convention.md) §11:
 
 | DTO backend | `Competition` frontend | Catatan |
 | --- | --- | --- |
-| `id` (UUID string) | `id` | Mock memakai `comp-1`; ganti ke UUID |
+| `id` (UUID string) | `id` | |
 | `title`, `slug`, `organizer`, `description` | sama | |
 | `category` (nullable) | `category` (`string \| null`) | Tetap nullable; UI menangani `null` |
 | `level` (`NASIONAL`, ...; nullable) | `level` (`ContentLevel \| null`, kode `content_level`) | Kode dibawa apa adanya; label dari `lib/format/labels.ts` (`CONTENT_LEVEL_LABELS`) |
 | `registration_deadline` (`YYYY-MM-DD`, nullable) | `registrationDeadline` (`string \| null`, `YYYY-MM-DD`) | Tanpa jam; aturan zona waktu WITA menunggu [T06](DECISIONS.md#d-isu-terbuka) |
 | `competition_date` (`YYYY-MM-DD`, nullable) | `competitionDate` (`string \| null`, `YYYY-MM-DD`) | Sama seperti di atas |
 | `registration_url`, `guidebook_url` | `registrationUrl`, `guidebookUrl` | Nullable |
-| `poster` (referensi media) | `poster` (`string \| null`, URL atau path siap `next/image`) | Diubah menjadi URL oleh `toCompetition` lewat alur media publik |
+| `poster` (referensi media) | `poster` (`string \| null`, URL atau path siap `next/image`) | `toCompetition` selalu mengirim `null` sampai alur media publik (#88) menyediakan URL; UI menampilkan placeholder |
 | `team_size`, `eligibility` | `teamSize`, `eligibility` | Nullable |
 | `status` | `status` | Nilai sama (`UPCOMING` ... `FINISHED`); label dari `COMPETITION_STATUS_LABELS` |
 | `featured` | `featured` | Parameter query backend berupa string GET (`z.stringbool()`); service mengubah boolean DTO dengan `String(query.featured)` |
 | `created_at`, `updated_at` | tidak ada di DTO | UI tidak memakainya |
 | Filter kosong (`status=`, `level=`) | Filter "Semua" | Hilangkan parameter; `ALL` ditolak |
+
+Pemetaan DTO achievement dan project ke `types/portfolio.ts` (#26), oleh `toAchievement` dan `toProject` di file yang sama. Kolom lain hanya berganti ke camelCase:
+
+| DTO backend | DTO frontend | Catatan |
+| --- | --- | --- |
+| `cover_image` (referensi media) | `coverImage` | Selalu `null` sampai #88 |
+| `achievement_members`, `project_members` (`member_name`, `role`) | `members: { id, name, role }[]` | `id` adalah nomor urut lokal, bukan id anggota. `name` `null` tampil sebagai "Anggota UVICS". Diurutkan menurut nama, karena proyeksi publik tidak punya kolom urutan ([T09](DECISIONS.md#d-isu-terbuka)) |
+| `project: { id, slug, title } \| null` | Di daftar tetap apa adanya; di detail prestasi diganti data project lengkap dari `getPublicProjectBySlug` | `null` bila project tidak terbit |
+| tidak ada di DTO project | `ProjectDetail.achievements` | Disusun service dari prestasi terbit yang relasinya menunjuk project tersebut |
+| `created_at`, `updated_at` | tidak ada di DTO | UI tidak memakainya |
 
 ## Registration publik #28
 
