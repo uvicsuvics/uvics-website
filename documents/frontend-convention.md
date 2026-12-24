@@ -74,6 +74,24 @@ Aturan:
 - Isinya nilai polos yang bisa diserialisasi: string, angka, boolean, array, object. Tidak ada fungsi, komponen ikon, atau `Date`, karena data dikirim dari Server ke Client Component.
 - Mock hanya dibaca service. Batas ini dijaga `tests/unit/public-data-boundary.test.ts`; allowlist `KNOWN_DEBT` mencatat utang yang masih ada: delapan section beranda (#51) dan `/batch` (D30, #49). Entri dihapus saat file dimigrasikan; tes gagal bila entri usang. Tes e2e halaman publik yang harus berjalan di CI diberi nama berawalan `public navigation:`, karena CI hanya menjalankan `--grep 'guest routes|origin/method|public navigation'`.
 
+### Stub PostgREST untuk e2e dan QA lokal
+
+E2e dan pengecekan visual halaman yang sudah membaca backend memakai `tests/e2e/support/postgrest-stub.mjs`, bukan Supabase hosted. Stub hanya melayani `GET` tabel `competitions`, `achievements`, `projects` (filter `eq`, `order`, `offset`/`limit`) dan RPC `read_public_achievement_projects`; path lain dibalas 404 dan filter lain dibalas 400. Datanya di `tests/e2e/support/fixtures.mjs`: judul berawalan "Contoh:" (D22), dan tiap domain punya satu baris `DRAFT` serta baris dengan field nullable kosong. `tests/unit/postgrest-stub.test.ts` menjalankan query `lib/backend/content.ts` ke stub, sehingga fixture yang tertinggal dari kontrak langsung gagal.
+
+Di CI stub dijalankan `playwright.config.ts`. Di lokal, jalankan di dua terminal PowerShell. `NEXT_PUBLIC_*` ditanam saat build, jadi nilainya dipasang di terminal yang sama untuk build dan start; `.env.local` tidak perlu diubah karena environment proses lebih diutamakan.
+
+```powershell
+node tests/e2e/support/postgrest-stub.mjs   # tambahkan --empty untuk state kosong
+```
+
+```powershell
+$env:NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321"
+$env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_placeholder"
+$env:APP_ORIGIN = "http://localhost:3000"
+npm run build
+npm run start
+```
+
 ## 6. State UI
 
 | State | Komponen (`components/ui/`) | Kapan |
