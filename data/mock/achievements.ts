@@ -1,12 +1,15 @@
 import type { PageHeroContent } from '@/data/mock/about';
 import type { Achievement, AchievementMember } from '@/types/portfolio';
 
+/** `projectId` hanya ada di mock; DTO memakai relasi `project`. */
+export type MockAchievement = Achievement & { projectId: string | null };
+
 // Data relasional bergaya tabel: relasi hanya lewat id, tanpa objek bersarang.
 // Penggabungan (join) dilakukan di lib/services, bukan di sini.
 // Nama peserta ada di `memberName`, juga untuk baris yang punya `memberId`: proyeksi nama member belum ada.
 // Satu baris tertaut (am-8) sengaja tanpa nama, meniru kontrak #11 supaya placeholder teruji.
 
-export const UVICS_ACHIEVEMENTS: Achievement[] = [
+export const UVICS_ACHIEVEMENTS: MockAchievement[] = [
   {
     id: 'ach-ai-hackathon-2026',
     slug: 'juara-1-national-ai-hackathon-2026',
@@ -19,6 +22,8 @@ export const UVICS_ACHIEVEMENTS: Achievement[] = [
     description:
       'Meraih podium pertama melalui sistem pendeteksi anomali citra biomedis dengan akurasi 98,4% dan inferensi latensi rendah berbasis edge computing.',
     coverImage: '/images/img/foto-1.webp',
+    category: null,
+    featured: false,
     projectId: 'proj-nusantara-vision',
   },
   {
@@ -33,6 +38,8 @@ export const UVICS_ACHIEVEMENTS: Achievement[] = [
     description:
       'Mengembangkan platform tata kelola logistik maritim terdistribusi untuk mempercepat rantai pasok kepulauan 3T di kawasan Indonesia Timur.',
     coverImage: '/images/img/foto-10.webp',
+    category: null,
+    featured: false,
     projectId: null,
   },
   {
@@ -47,6 +54,8 @@ export const UVICS_ACHIEVEMENTS: Achievement[] = [
     description:
       'Merancang antarmuka perbankan digital inklusif dengan navigasi ramah screen reader dan kontras adaptif untuk lansia.',
     coverImage: '/images/img/foto-11.webp',
+    category: null,
+    featured: false,
     projectId: 'proj-virtue-design',
   },
   {
@@ -61,6 +70,8 @@ export const UVICS_ACHIEVEMENTS: Achievement[] = [
     description:
       'Membawa nama Universitas Klabat ke babak final nasional melalui sistem audit dan pemantauan emisi karbon perkebunan berbasis microservices.',
     coverImage: '/images/img/foto-12.webp',
+    category: null,
+    featured: false,
     projectId: null,
   },
 ];

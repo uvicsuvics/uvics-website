@@ -14,6 +14,7 @@ export const UVICS_PROJECTS: Project[] = [
       'Sistem informasi manajemen kegiatan mahasiswa, notifikasi jadwal kuliah, dan verifikasi ormawa terpadu.',
     description:
       'Platform web dan mobile yang dirancang mahasiswa UVICS untuk mengintegrasikan presensi digital ormawa, kalender akademik interaktif, dan kanal pengumuman resmi Universitas Klabat.',
+    category: null,
     coverImage: '/images/img/foto-14.webp',
     projectUrl: null,
     repositoryUrl: null,
@@ -30,6 +31,7 @@ export const UVICS_PROJECTS: Project[] = [
       'Model computer vision offline-first untuk mendeteksi penyakit tanaman perkebunan tropis di perangkat edge.',
     description:
       'Model deep learning CNN berlatensi rendah yang membantu petani Minahasa Utara mendeteksi infeksi hama pada tanaman cengkih dan kelapa tanpa koneksi internet.',
+    category: null,
     coverImage: '/images/img/foto-16.webp',
     projectUrl: null,
     repositoryUrl: null,
@@ -46,6 +48,7 @@ export const UVICS_PROJECTS: Project[] = [
       'Pustaka komponen UI berstandar WCAG 2.1 AA yang menjadi fondasi konsistensi aplikasi web UVICS.',
     description:
       'Desain sistem dengan 40+ komponen siap pakai, token warna, tipografi terkalibrasi, dan dokumentasi interaktif untuk mempercepat prototyping tim frontend UVICS.',
+    category: null,
     coverImage: '/images/img/foto-17.webp',
     projectUrl: null,
     repositoryUrl: null,
@@ -62,6 +65,7 @@ export const UVICS_PROJECTS: Project[] = [
       'Platform simulasi uji penetrasi dan arena Capture The Flag internal bagi mahasiswa UNKLAB.',
     description:
       'Laboratorium siber virtual dengan container terisolasi untuk latihan peretasan etis, audit kerentanan binary, forensik digital, dan kriptografi terapan sebagai persiapan delegasi lomba cyber.',
+    category: null,
     coverImage: '/images/img/foto-5.webp',
     projectUrl: null,
     repositoryUrl: null,

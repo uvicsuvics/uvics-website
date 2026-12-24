@@ -23,8 +23,8 @@ export interface Achievement {
   achievementDate: string;
   description: string;
   coverImage: string | null;
-  /** Project terkait (opsional). Belum ada kolomnya di schema; perlu migration saat U22 diterima (DECISIONS.md). */
-  projectId: string | null;
+  category: string | null;
+  featured: boolean;
 }
 
 export interface Project {
@@ -33,6 +33,7 @@ export interface Project {
   title: string;
   summary: string;
   description: string;
+  category: string | null;
   coverImage: string | null;
   projectUrl: string | null;
   repositoryUrl: string | null;
@@ -73,15 +74,23 @@ export interface PortfolioTeamMember {
   role: string | null;
 }
 
+/** Relasi ringkas prestasi ke project terbit (RPC `read_public_achievement_projects`, D40). */
+export type ProjectReference = Pick<Project, 'id' | 'slug' | 'title'>;
+
 export interface AchievementWithRelations {
   achievement: Achievement;
   members: PortfolioTeamMember[];
+  project: ProjectReference | null;
+}
+
+/** Detail prestasi: project terkait lengkap untuk `ProjectCard`. */
+export interface AchievementDetail extends AchievementWithRelations {
   project: Project | null;
 }
 
 export interface ProjectWithRelations {
   project: Project;
   members: PortfolioTeamMember[];
-  /** Prestasi yang `projectId`-nya menunjuk project ini, terbaru lebih dulu. */
+  /** Prestasi yang relasi `project`-nya menunjuk project ini, terbaru lebih dulu. */
   achievements: AchievementWithRelations[];
 }

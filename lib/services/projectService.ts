@@ -13,7 +13,7 @@ import type { Project, ProjectWithRelations } from "@/types/portfolio";
 
 /** Relasi dibangun sekali per pemanggilan (satu join prestasi, satu pengelompokan anggota), lalu dipakai tiap project. */
 async function createRelationBuilder(): Promise<(project: Project) => ProjectWithRelations> {
-  const achievementsByProject = groupBy(await getAchievements(), ({ achievement }) => achievement.projectId);
+  const achievementsByProject = groupBy(await getAchievements(), ({ project }) => project?.id ?? null);
   const membersByProject = groupBy(UVICS_PROJECT_MEMBERS, (row) => row.projectId);
   return (project) => ({
     project,

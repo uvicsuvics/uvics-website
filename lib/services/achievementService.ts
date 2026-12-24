@@ -4,10 +4,11 @@ import {
   UVICS_ACHIEVEMENTS,
   UVICS_ACHIEVEMENTS_PAGE,
   type AchievementsPageContent,
+  type MockAchievement,
 } from "@/data/mock/achievements";
 import { UVICS_PROJECTS } from "@/data/mock/projects";
 import { applyLimit, findBySlug, groupBy, toTeamMembers, type ListOptions } from "@/lib/services/shared";
-import type { Achievement, AchievementWithRelations } from "@/types/portfolio";
+import type { AchievementDetail, AchievementWithRelations } from "@/types/portfolio";
 
 // Sumber data sementara: mock relasional. Join dilakukan di sini, supaya halaman tidak berubah
 // saat diganti query Supabase. Lihat competitionService.ts.
@@ -15,7 +16,7 @@ import type { Achievement, AchievementWithRelations } from "@/types/portfolio";
 const PROJECTS_BY_ID = new Map(UVICS_PROJECTS.map((project) => [project.id, project]));
 
 /** Peserta dikelompokkan sekali per pemanggilan, bukan difilter ulang untuk tiap prestasi. */
-function createRelationBuilder(): (achievement: Achievement) => AchievementWithRelations {
+function createRelationBuilder(): (achievement: MockAchievement) => AchievementDetail {
   const membersByAchievement = groupBy(UVICS_ACHIEVEMENT_MEMBERS, (row) => row.achievementId);
   return (achievement) => ({
     achievement,
@@ -42,7 +43,7 @@ export async function getAchievements(options: ListOptions = {}): Promise<Achiev
 }
 
 /** Dibungkus `cache` supaya `generateMetadata` dan page berbagi satu hasil per request. */
-export const getAchievementBySlug = cache(async (slug: string): Promise<AchievementWithRelations | null> => {
+export const getAchievementBySlug = cache(async (slug: string): Promise<AchievementDetail | null> => {
   const achievement = findBySlug(UVICS_ACHIEVEMENTS, slug);
   return achievement ? createRelationBuilder()(achievement) : null;
 });
