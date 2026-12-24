@@ -71,6 +71,24 @@ Authenticated saja belum cukup: respons upload menyertakan signed delivery URL. 
 
 PUBLISHING menolak publisher kedua (409). Jika proses terputus, operator memastikan tidak ada request aktif, memeriksa salinan/izin, menutup ACL bila perlu, lalu menandai FAILED melalui SQL terkontrol sebelum retry. Tidak ada endpoint generic untuk mengubah status. Jangan membebaskan slot sumber selama signature masih berlaku.
 
+Pemeriksaan #88, read-only. Trigger migration `20261224100000` tidak memeriksa baris yang sudah terbit sebelumnya, jadi jalankan query ini sebelum dan sesudah `db:migrate` hosted. Hasil yang diharapkan nol baris. Baris yang muncul menampilkan gambar rusak di halaman publik dan UUID-nya terbaca `anon`: publikasikan gambarnya atau kosongkan kolomnya, setelah berkoordinasi dengan pemilik konten.
+
+```sql
+select c.jenis, c.id, c.slug, c.media, i.publication_status
+from (
+  select 'competition' as jenis, id, slug, poster as media from public.competitions where publication_status = 'PUBLISHED'
+  union all select 'achievement', id, slug, cover_image from public.achievements where publication_status = 'PUBLISHED'
+  union all select 'project', id, slug, cover_image from public.projects where publication_status = 'PUBLISHED'
+  union all select 'post', id, slug, thumbnail from public.posts where status = 'PUBLISHED'
+  union all select 'event', id, slug, poster from public.events where publication_status = 'PUBLISHED'
+) c
+left join private.upload_intents i
+  on i.id::text = c.media and i.reference_type = c.jenis and i.reference_id = c.id
+  and i.status = 'COMPLETED' and i.cleanup_status = 'HELD'
+where btrim(c.media) <> '' and i.publication_status is distinct from 'PUBLIC'
+order by c.jenis, c.slug;
+```
+
 ## Pengujian pra-go-live
 
 ```sh
