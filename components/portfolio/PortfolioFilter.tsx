@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useId } from 'react';
+import React, { useId, useOptimistic, useTransition } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { ChevronDown, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/utils';
+import { cn, listHref } from '@/lib/utils';
 import type { PortfolioOption } from '@/components/portfolio/portfolioLabels';
 
 export interface PortfolioFilterField {
-  /** Kunci unik, mis. "year", "level", "ranking", "status". */
+  /** Kunci unik sekaligus nama parameter URL, mis. "year", "level", "ranking", "status". */
   id: string;
   label: string;
   options: PortfolioOption[];
@@ -15,10 +16,8 @@ export interface PortfolioFilterField {
 
 interface PortfolioFilterProps {
   fields: PortfolioFilterField[];
-  /** Nilai terpilih per `field.id`; string kosong atau kunci tidak ada berarti "Semua". */
-  values: Record<string, string>;
-  onChange: (fieldId: string, value: string) => void;
-  onReset: () => void;
+  /** Nilai aktif dari URL per `field.id`; kosong atau kunci tidak ada berarti "Semua". */
+  values: Record<string, string | undefined>;
   totalResults?: number;
   /** Satuan pada ringkasan hasil, mis. "prestasi" atau "project". */
   resultLabel?: string;
@@ -26,23 +25,35 @@ interface PortfolioFilterProps {
 }
 
 /**
- * Kontrol filter terkontrol berbasis select native (nyaman di mobile dan aksesibel).
- * Field ditentukan pemanggil: Tahun, Level, Ranking untuk prestasi; Tahun, Status untuk project (filter kategori menunggu U22).
+ * Kontrol filter berbasis select native (nyaman di mobile dan aksesibel) yang disimpan di URL.
+ * Mengganti filter membuang `page`, sehingga daftar kembali ke halaman 1.
+ * Field ditentukan pemanggil: Tahun, Level, Ranking untuk prestasi; Tahun, Status untuk project; Kategori bila datanya ada.
  */
 export function PortfolioFilter({
   fields,
   values,
-  onChange,
-  onReset,
   totalResults,
   resultLabel = 'hasil',
   className,
 }: PortfolioFilterProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [isPending, startTransition] = useTransition();
+  // Pilihan tampil seketika selama navigasi berjalan, dan pilihan berikutnya tidak membuang yang baru dibuat.
+  const [shown, setShown] = useOptimistic(values);
   const baseId = useId();
-  const hasActiveFilter = fields.some((field) => Boolean(values[field.id]));
+  const hasActiveFilter = fields.some((field) => Boolean(shown[field.id]));
+
+  function navigate(next: Record<string, string | undefined>) {
+    startTransition(() => {
+      setShown(next);
+      router.replace(listHref(pathname, next), { scroll: false });
+    });
+  }
 
   return (
     <div
+      aria-busy={isPending}
       className={cn(
         'flex flex-col gap-4 p-4 sm:p-5 bg-white rounded-xl border border-gray-200/90 shadow-2xs',
         className
@@ -59,8 +70,8 @@ export function PortfolioFilter({
               <div className="relative">
                 <select
                   id={selectId}
-                  value={values[field.id] ?? ''}
-                  onChange={(event) => onChange(field.id, event.target.value)}
+                  value={shown[field.id] ?? ''}
+                  onChange={(event) => navigate({ ...shown, [field.id]: event.target.value })}
                   className="w-full h-10 pl-3 pr-9 text-sm text-gray-900 bg-white rounded-lg border border-gray-200 outline-none appearance-none cursor-pointer transition-colors hover:border-primary-200 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                   <option value="">Semua</option>
@@ -91,7 +102,7 @@ export function PortfolioFilter({
             ) : null}
           </p>
           {hasActiveFilter ? (
-            <Button type="button" variant="ghost" size="sm" onClick={onReset} className="gap-1.5 text-primary">
+            <Button type="button" variant="ghost" size="sm" onClick={() => navigate({})} className="gap-1.5 text-primary">
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               Reset filter
             </Button>

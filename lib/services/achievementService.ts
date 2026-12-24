@@ -1,69 +1,77 @@
 import { cache } from "react";
 import {
-  UVICS_ACHIEVEMENT_MEMBERS,
-  UVICS_ACHIEVEMENTS,
-  UVICS_ACHIEVEMENTS_PAGE,
-  type AchievementsPageContent,
-} from "@/data/mock/achievements";
-import { UVICS_PROJECTS } from "@/data/mock/projects";
-import { applyLimit, findBySlug, groupBy, toTeamMembers, type ListOptions } from "@/lib/services/shared";
-import type { Achievement, AchievementWithRelations } from "@/types/portfolio";
+  getPublicAchievementBySlug,
+  getPublicProjectBySlug,
+  listPublicAchievements,
+} from "@/lib/backend/content";
+import { toAchievement, toProject } from "@/lib/services/contentMappers";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, orNull, paginate, type Paginated } from "@/lib/services/query";
+import { uniqueSorted } from "@/lib/services/shared";
+import { serverClient } from "@/lib/supabase/server";
+import type {
+  AchievementDetail,
+  AchievementFilterOptions,
+  AchievementQuery,
+  AchievementWithRelations,
+} from "@/types/portfolio";
 
-// Sumber data sementara: mock relasional. Join dilakukan di sini, supaya halaman tidak berubah
-// saat diganti query Supabase. Lihat competitionService.ts.
+const yearOf = (date: string) => date.slice(0, 4);
 
-const PROJECTS_BY_ID = new Map(UVICS_PROJECTS.map((project) => [project.id, project]));
+// shortcut: backend belum bisa menyaring tahun dan ranking, jadi semua prestasi terbit (maks 100) dibaca
+// sekali per request lalu disaring dan dipotong di sini. Bila data melewati 100, pindahkan ke backend.
+/** Semua prestasi terbit, terbaru lebih dulu. */
+export const getAllAchievements = cache(async (): Promise<AchievementWithRelations[]> => {
+  const { items } = await listPublicAchievements(await serverClient(), { page_size: MAX_PAGE_SIZE });
+  return items.map(toAchievement);
+});
 
-/** Peserta dikelompokkan sekali per pemanggilan, bukan difilter ulang untuk tiap prestasi. */
-function createRelationBuilder(): (achievement: Achievement) => AchievementWithRelations {
-  const membersByAchievement = groupBy(UVICS_ACHIEVEMENT_MEMBERS, (row) => row.achievementId);
-  return (achievement) => ({
-    achievement,
-    members: toTeamMembers(membersByAchievement.get(achievement.id) ?? []),
-    project: achievement.projectId ? (PROJECTS_BY_ID.get(achievement.projectId) ?? null) : null,
-  });
+/**
+ * Daftar prestasi terbit dengan filter dan pagination, terbaru lebih dulu.
+ * @throws AppError NOT_FOUND bila `page` melewati total halaman.
+ */
+export async function getAchievements(query: AchievementQuery = {}): Promise<Paginated<AchievementWithRelations>> {
+  const { year, level, ranking, category, page = 1, page_size = DEFAULT_PAGE_SIZE } = query;
+  const items = (await getAllAchievements()).filter(
+    ({ achievement }) =>
+      (year === undefined || yearOf(achievement.achievementDate) === year) &&
+      (level === undefined || achievement.level === level) &&
+      (ranking === undefined || achievement.ranking === ranking) &&
+      (category === undefined || achievement.category === category),
+  );
+  return paginate(items, page, page_size);
 }
 
-/** Jumlah `memberId` unik; peserta non-member (`memberId` null) dan nama yang sama tidak mempengaruhi hitungan. */
-export function countUniqueMemberIds(rows: readonly { memberId: string | null }[]): number {
-  return new Set(rows.flatMap(({ memberId }) => (memberId ? [memberId] : []))).size;
-}
-
-/** Anggota terlibat di semua prestasi, dihitung di server dari baris peserta: `memberId` tidak dikirim ke client (D21). */
-// Proyeksi publik tidak punya `member_id`: perlu agregat count-only atau stat dihapus (lihat U22 di documents/DECISIONS.md).
-export async function getAchievementMemberCount(): Promise<number> {
-  return countUniqueMemberIds(UVICS_ACHIEVEMENT_MEMBERS);
-}
-
-/** Prestasi, terbaru lebih dulu. */
-export async function getAchievements(options: ListOptions = {}): Promise<AchievementWithRelations[]> {
-  const sorted = [...UVICS_ACHIEVEMENTS].sort((a, b) => b.achievementDate.localeCompare(a.achievementDate));
-  return applyLimit(sorted, options.limit).map(createRelationBuilder());
+/** Pilihan filter dari semua prestasi terbit; tahun terbaru lebih dulu. */
+export async function getAchievementFilterOptions(): Promise<AchievementFilterOptions> {
+  const achievements = (await getAllAchievements()).map(({ achievement }) => achievement);
+  return {
+    years: uniqueSorted(achievements.map(({ achievementDate }) => yearOf(achievementDate))).reverse(),
+    rankings: uniqueSorted(achievements.map(({ ranking }) => ranking)),
+    categories: uniqueSorted(achievements.map(({ category }) => category)),
+  };
 }
 
 /** Dibungkus `cache` supaya `generateMetadata` dan page berbagi satu hasil per request. */
-export const getAchievementBySlug = cache(async (slug: string): Promise<AchievementWithRelations | null> => {
-  const achievement = findBySlug(UVICS_ACHIEVEMENTS, slug);
-  return achievement ? createRelationBuilder()(achievement) : null;
+export const getAchievementBySlug = cache(async (slug: string): Promise<AchievementDetail | null> => {
+  const client = await serverClient();
+  const row = await orNull(getPublicAchievementBySlug(client, slug));
+  if (!row) return null;
+  const detail = toAchievement(row);
+  // Relasi hanya membawa id, slug, dan judul; kartu project terkait butuh baris lengkapnya.
+  const project = detail.project && (await orNull(getPublicProjectBySlug(client, detail.project.slug)));
+  return { ...detail, project: project && toProject(project).project };
 });
 
 /** Prestasi lain dengan level atau tahun yang sama, terbaru lebih dulu. */
 export async function getRelatedAchievements(slug: string, limit = 3): Promise<AchievementWithRelations[]> {
-  const current = findBySlug(UVICS_ACHIEVEMENTS, slug);
+  const current = (await getAchievementBySlug(slug))?.achievement;
   if (!current) return [];
-
-  const currentYear = current.achievementDate.slice(0, 4);
-  const all = await getAchievements();
-  return all
+  return (await getAllAchievements())
     .filter(
       ({ achievement }) =>
         achievement.id !== current.id &&
         ((current.level !== null && achievement.level === current.level) ||
-          achievement.achievementDate.startsWith(currentYear)),
+          yearOf(achievement.achievementDate) === yearOf(current.achievementDate)),
     )
     .slice(0, limit);
-}
-
-export async function getAchievementsPage(): Promise<AchievementsPageContent> {
-  return UVICS_ACHIEVEMENTS_PAGE;
 }

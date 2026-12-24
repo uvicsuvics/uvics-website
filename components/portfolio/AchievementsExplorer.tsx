@@ -1,53 +1,38 @@
-'use client';
-
-import { useMemo, useRef, useState } from 'react';
 import { SearchX } from 'lucide-react';
 import { AchievementCard } from '@/components/portfolio/AchievementCard';
-import { PortfolioFilter } from '@/components/portfolio/PortfolioFilter';
-import { filterAchievements, getAchievementFilterFields } from '@/components/portfolio/achievementFilters';
+import { PortfolioFilter, type PortfolioFilterField } from '@/components/portfolio/PortfolioFilter';
+import { toValueOptions } from '@/components/portfolio/portfolioLabels';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
-import type { AchievementWithRelations } from '@/types/portfolio';
+import { CONTENT_LEVEL_LABELS, toOptions } from '@/lib/format/labels';
+import type { Paginated } from '@/lib/services/query';
+import { listHref } from '@/lib/utils';
+import type { AchievementFilterOptions, AchievementFilters, AchievementWithRelations } from '@/types/portfolio';
 
-const ITEMS_PER_PAGE = 6;
+const LIST_ID = 'semua-prestasi';
 
 interface AchievementsExplorerProps {
-  items: AchievementWithRelations[];
+  result: Paginated<AchievementWithRelations>;
+  filters: AchievementFilters;
+  options: AchievementFilterOptions;
 }
 
-/** Filter, grid, pagination, dan empty state daftar prestasi (state di sisi client). */
-export function AchievementsExplorer({ items }: AchievementsExplorerProps) {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [page, setPage] = useState(1);
-  const sectionRef = useRef<HTMLElement>(null);
-
-  const fields = useMemo(() => getAchievementFilterFields(items), [items]);
-  const filtered = useMemo(() => filterAchievements(items, values), [items, values]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages);
-  const visible = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
-
-  function handleChange(fieldId: string, value: string) {
-    setValues((previous) => ({ ...previous, [fieldId]: value }));
-    setPage(1);
-  }
-
-  function handleReset() {
-    setValues({});
-    setPage(1);
-  }
-
-  function handlePageChange(nextPage: number) {
-    setPage(nextPage);
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    sectionRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-  }
+/** Filter, grid, pagination, dan pesan tanpa hasil daftar prestasi; filter dan halaman hidup di URL. */
+export function AchievementsExplorer({ result, filters, options }: AchievementsExplorerProps) {
+  const { items, pagination } = result;
+  const fields: PortfolioFilterField[] = [
+    { id: 'year', label: 'Tahun', options: toValueOptions(options.years) },
+    { id: 'level', label: 'Level Kompetisi', options: toOptions(CONTENT_LEVEL_LABELS) },
+    { id: 'ranking', label: 'Ranking', options: toValueOptions(options.rankings) },
+    ...(options.categories.length > 0
+      ? [{ id: 'category', label: 'Kategori', options: toValueOptions(options.categories) }]
+      : []),
+  ];
 
   return (
     <section
-      ref={sectionRef}
+      id={LIST_ID}
       aria-labelledby="all-achievements-heading"
       className="flex flex-col gap-6 mx-auto px-4 py-12 w-full max-w-7xl scroll-mt-20 sm:px-6 lg:px-8 lg:py-16"
     >
@@ -55,21 +40,19 @@ export function AchievementsExplorer({ items }: AchievementsExplorerProps) {
         <h2 id="all-achievements-heading" className="font-heading text-2xl font-bold text-gray-900">
           Semua Prestasi
         </h2>
-        <p className="text-sm text-gray-500">Telusuri berdasarkan tahun, level kompetisi, atau ranking.</p>
+        <p className="text-sm text-gray-500">Telusuri prestasi UVICS dengan filter di bawah.</p>
       </div>
 
       <PortfolioFilter
         fields={fields}
-        values={values}
-        onChange={handleChange}
-        onReset={handleReset}
-        totalResults={filtered.length}
+        values={{ ...filters }}
+        totalResults={pagination.total_items}
         resultLabel="prestasi"
       />
 
-      {visible.length > 0 ? (
+      {items.length > 0 ? (
         <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map(({ achievement, members }) => (
+          {items.map(({ achievement, members }) => (
             <li key={achievement.id}>
               <AchievementCard achievement={achievement} members={members.map((member) => member.name)} />
             </li>
@@ -79,25 +62,19 @@ export function AchievementsExplorer({ items }: AchievementsExplorerProps) {
         <EmptyState
           icon={SearchX}
           title="Prestasi tidak ditemukan"
-          message={
-            items.length === 0
-              ? 'Belum ada prestasi yang tersedia saat ini.'
-              : 'Belum ada prestasi untuk filter yang dipilih.'
-          }
+          message="Belum ada prestasi untuk filter yang dipilih."
           action={
-            items.length > 0 ? (
-              <Button type="button" variant="outline" size="sm" onClick={handleReset}>
-                Reset filter
-              </Button>
-            ) : undefined
+            <Button variant="outline" size="sm" href={`/achievements#${LIST_ID}`}>
+              Reset filter
+            </Button>
           }
         />
       )}
 
       <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        onPageChange={handlePageChange}
+        currentPage={pagination.page}
+        totalPages={pagination.total_pages}
+        getHref={(page) => `${listHref('/achievements', { ...filters, page })}#${LIST_ID}`}
         label="Navigasi halaman prestasi"
       />
     </section>

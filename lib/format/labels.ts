@@ -20,6 +20,15 @@ export const COMPETITION_STATUS_LABELS: Record<CompetitionStatus, string> = {
   FINISHED: 'Selesai',
 };
 
+/** Teks area pendaftaran di detail kompetisi (D46); hanya OPEN yang berupa tautan. */
+export const COMPETITION_REGISTRATION_LABELS: Record<CompetitionStatus, string> = {
+  UPCOMING: 'Pendaftaran Belum Dibuka',
+  OPEN: 'Daftar Sekarang',
+  CLOSED: 'Pendaftaran Ditutup',
+  ONGOING: 'Pendaftaran Ditutup',
+  FINISHED: 'Pendaftaran Ditutup',
+};
+
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   PLANNED: 'Direncanakan',
   ONGOING: 'Berjalan',

@@ -7,20 +7,11 @@ import { ProjectCard } from "@/components/portfolio/ProjectCard";
 import { TeamMemberList } from "@/components/portfolio/TeamMemberList";
 import { formatDate } from "@/lib/format/date";
 import { CONTENT_LEVEL_LABELS } from "@/lib/format/labels";
-import {
-  getAchievementBySlug,
-  getAchievements,
-  getRelatedAchievements,
-} from "@/lib/services/achievementService";
+import { getAchievementBySlug, getRelatedAchievements } from "@/lib/services/achievementService";
 import { cn } from "@/lib/utils";
 
 interface AchievementDetailPageProps {
   params: Promise<{ slug: string }>;
-}
-
-export async function generateStaticParams() {
-  const items = await getAchievements();
-  return items.map(({ achievement }) => ({ slug: achievement.slug }));
 }
 
 export async function generateMetadata({ params }: AchievementDetailPageProps): Promise<Metadata> {
@@ -40,6 +31,7 @@ export async function generateMetadata({ params }: AchievementDetailPageProps): 
   };
 }
 
+// Tanpa loading.tsx di segmen ini: notFound() harus terjadi sebelum streaming agar status HTTP 404.
 export default async function AchievementDetailPage({ params }: AchievementDetailPageProps) {
   const { slug } = await params;
   const detail = await getAchievementBySlug(slug);
@@ -116,12 +108,14 @@ export default async function AchievementDetailPage({ params }: AchievementDetai
 
       <div className="grid gap-12 lg:grid-cols-3 lg:gap-10">
         <div className={cn("flex flex-col gap-12", project ? "lg:col-span-2" : "lg:col-span-3 max-w-4xl")}>
-          <section aria-labelledby="description-heading" className="flex flex-col gap-4">
-            <h2 id="description-heading" className="font-heading text-xl font-bold text-gray-900 sm:text-2xl">
-              Tentang Prestasi
-            </h2>
-            <p className="leading-relaxed text-gray-700 sm:text-lg">{description}</p>
-          </section>
+          {description ? (
+            <section aria-labelledby="description-heading" className="flex flex-col gap-4">
+              <h2 id="description-heading" className="font-heading text-xl font-bold text-gray-900 sm:text-2xl">
+                Tentang Prestasi
+              </h2>
+              <p className="leading-relaxed whitespace-pre-line text-gray-700 sm:text-lg">{description}</p>
+            </section>
+          ) : null}
 
           <section aria-labelledby="team-heading" className="flex flex-col gap-4">
             <div className="flex items-baseline justify-between gap-4">

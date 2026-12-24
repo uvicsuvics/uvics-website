@@ -2,36 +2,44 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Trophy } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
-import AchievementDetailPage from '@/app/(public)/achievements/[slug]/page';
-import AchievementsPage from '@/app/(public)/achievements/page';
-import ProjectsPage from '@/app/(public)/projects/page';
 import { AchievementCard } from '@/components/portfolio/AchievementCard';
 import { PortfolioFilter } from '@/components/portfolio/PortfolioFilter';
 import { ProjectCard } from '@/components/portfolio/ProjectCard';
 import { TeamMemberList } from '@/components/portfolio/TeamMemberList';
 import { getRankTier } from '@/components/portfolio/portfolioLabels';
+import { AchievementsSection } from '@/components/sections/AchievementsSection';
 import { ProjectsSection } from '@/components/sections/ProjectsSection';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
-import { UVICS_ACHIEVEMENTS } from '@/data/mock/achievements';
-import { UVICS_PROJECTS } from '@/data/mock/projects';
 import { CONTENT_LEVEL_LABELS, toOptions } from '@/lib/format/labels';
-import { getAchievementsPage } from '@/lib/services/achievementService';
-import { getProjectsPage } from '@/lib/services/projectService';
-import type { ProjectWithRelations } from '@/types/portfolio';
+import type { Achievement, Project, ProjectWithRelations } from '@/types/portfolio';
 
-// Halaman daftar diuji pada cabang data kosong; getter konten hero tetap asli.
-vi.mock('@/lib/services/achievementService', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/services/achievementService')>()),
-  getAchievements: async () => [],
-}));
-vi.mock('@/lib/services/projectService', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/services/projectService')>()),
-  getProjects: async () => [],
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => '/achievements',
 }));
 
 const noop = () => undefined;
+
+const PHOTO = '/images/img/foto-1.webp';
+/** Latar dan ikon pengganti foto, sama dengan ProjectCard dan AchievementCard. */
+const placeholder = (icon: string) =>
+  new RegExp(`<div class="[^"]*bg-primary-50"><svg[^>]*lucide-${icon} w-12 h-12 text-primary-200"[^>]*aria-hidden="true"`);
+/** Lapisan gelap yang hanya masuk akal di atas foto. */
+const PHOTO_OVERLAY = 'from-gray-950/60';
+
+const ACHIEVEMENT: Achievement = {
+  id: 'a1', slug: 'contoh-juara-1', title: 'Contoh: Juara 1', competitionName: 'Lomba Contoh', organizer: null,
+  level: 'NASIONAL', ranking: 'Juara 1', achievementDate: '2026-08-14', description: 'Deskripsi prestasi',
+  coverImage: '/images/img/foto-1.webp', category: null, featured: false,
+};
+const PROJECT: Project = {
+  id: 'p1', slug: 'contoh-portal', title: 'Contoh: Portal', summary: 'Ringkasan project', description: 'Deskripsi project',
+  category: null, coverImage: null, projectUrl: null, repositoryUrl: null, startDate: '2025-08-01', endDate: '2026-03-31',
+  status: 'COMPLETED', featured: true,
+};
 
 describe('portfolioLabels', () => {
   it('menurunkan tier warna dari teks ranking', () => {
@@ -45,7 +53,7 @@ describe('portfolioLabels', () => {
 
 describe('AchievementCard', () => {
   it('menampilkan kompetisi, tim, tanggal, dan tautan detail tanpa badge ranking dan level', () => {
-    const achievement = UVICS_ACHIEVEMENTS[0];
+    const achievement = ACHIEVEMENT;
     const html = renderToStaticMarkup(
       createElement(AchievementCard, { achievement, members: ['Dave', 'Sarah', 'Kevin', 'Kezia'] }),
     );
@@ -58,7 +66,7 @@ describe('AchievementCard', () => {
   });
 
   it('menggabungkan nama yang ada dan menghitung anggota tanpa nama sebagai sisanya', () => {
-    const achievement = UVICS_ACHIEVEMENTS[0];
+    const achievement = ACHIEVEMENT;
     const named = renderToStaticMarkup(
       createElement(AchievementCard, { achievement, members: ['Dave', null, 'Sarah'] }),
     );
@@ -69,7 +77,7 @@ describe('AchievementCard', () => {
   });
 
   it('tetap dirender tanpa gambar, level, dan anggota', () => {
-    const achievement = { ...UVICS_ACHIEVEMENTS[0], coverImage: null, level: null };
+    const achievement = { ...ACHIEVEMENT, coverImage: null, level: null };
     const html = renderToStaticMarkup(createElement(AchievementCard, { achievement }));
     expect(html).not.toContain('<img');
     expect(html).not.toContain('lainnya');
@@ -78,7 +86,7 @@ describe('AchievementCard', () => {
 
 describe('ProjectCard', () => {
   it('menampilkan status, ringkasan, tahun, dan tautan detail', () => {
-    const project = UVICS_PROJECTS[0];
+    const project = PROJECT;
     const html = renderToStaticMarkup(createElement(ProjectCard, { project }));
     expect(html).toContain('Selesai');
     expect(html).toContain(project.summary);
@@ -87,48 +95,96 @@ describe('ProjectCard', () => {
   });
 
   it('tidak menampilkan tahun bila tanggal kosong', () => {
-    const project = { ...UVICS_PROJECTS[0], startDate: null, endDate: null };
+    const project = { ...PROJECT, startDate: null, endDate: null };
     expect(renderToStaticMarkup(createElement(ProjectCard, { project }))).not.toContain('<time');
   });
 });
 
 describe('ProjectsSection', () => {
-  const toRelations = (project: (typeof UVICS_PROJECTS)[number]): ProjectWithRelations => ({
-    project,
-    members: [],
-    achievements: [],
-  });
+  const toRelations = (project: Project): ProjectWithRelations => ({ project, members: [] });
 
   it('menampilkan project unggulan saja walau ada project non-unggulan yang lebih baru', () => {
     const newerNonFeatured = {
-      ...UVICS_PROJECTS[0],
+      ...PROJECT,
       id: 'proj-newer',
       slug: 'proyek-terbaru',
       title: 'Proyek Terbaru Non-Unggulan',
       startDate: '2026-09-01',
       featured: false,
     };
-    const featured = UVICS_PROJECTS.filter(({ featured }) => featured);
-    expect(featured.length).toBeGreaterThan(0);
-
     const html = renderToStaticMarkup(
-      createElement(ProjectsSection, { projects: [newerNonFeatured, ...featured].map(toRelations) }),
+      createElement(ProjectsSection, { projects: [newerNonFeatured, PROJECT].map(toRelations) }),
     );
 
-    for (const { slug } of featured) expect(html).toContain(`href="/projects/${slug}"`);
+    expect(html).toContain(`href="/projects/${PROJECT.slug}"`);
     expect(html).not.toContain(`href="/projects/${newerNonFeatured.slug}"`);
   });
 
   it('memakai semua project bila belum ada yang ditandai unggulan', () => {
-    const projects = UVICS_PROJECTS.map((project) => toRelations({ ...project, featured: false }));
+    const projects = [toRelations({ ...PROJECT, featured: false })];
     const html = renderToStaticMarkup(createElement(ProjectsSection, { projects }));
-    expect(html).toContain(`href="/projects/${UVICS_PROJECTS[0].slug}"`);
+    expect(html).toContain(`href="/projects/${PROJECT.slug}"`);
   });
 
   it('membuka Live Demo di tab baru', () => {
-    const project = { ...UVICS_PROJECTS[0], projectUrl: 'https://demo.example.com/app' };
+    const project = { ...PROJECT, projectUrl: 'https://demo.example.com/app' };
     const html = renderToStaticMarkup(createElement(ProjectsSection, { projects: [toRelations(project)] }));
     expect(html).toContain('<a href="https://demo.example.com/app" target="_blank" rel="noopener noreferrer"');
+  });
+});
+
+describe('cover di section beranda', () => {
+  const projectSection = (coverImage: string | null) =>
+    renderToStaticMarkup(createElement(ProjectsSection, { projects: [{ project: { ...PROJECT, coverImage }, members: [] }] }));
+  const achievementSection = (coverImage: string | null, names: (string | null)[] = ['Dave', 'Sarah']) =>
+    renderToStaticMarkup(
+      createElement(AchievementsSection, {
+        achievements: [
+          {
+            achievement: { ...ACHIEVEMENT, coverImage },
+            members: names.map((name, index) => ({ id: String(index), name, role: null })),
+            project: null,
+          },
+        ],
+      }),
+    );
+
+  it('project tanpa cover memakai placeholder berikon tanpa lapisan gelap; periode dan status tetap ada', () => {
+    const html = projectSection(null);
+    expect(html).toMatch(placeholder('folder-git-?2'));
+    expect(html).not.toContain(PHOTO_OVERLAY);
+    expect(html).not.toContain('<img');
+    expect(html).toContain('Agu 2025');
+    expect(html).toContain('Selesai');
+  });
+
+  it('prestasi tanpa cover memakai placeholder berikon; tim dan tahun tidak diulang di thumbnail', () => {
+    const html = achievementSection(null);
+    expect(html).toMatch(placeholder('trophy'));
+    expect(html).not.toContain(PHOTO_OVERLAY);
+    expect(html.match(/Dave, Sarah/g)).toHaveLength(1);
+    expect(html).not.toContain('>2026</span>');
+  });
+
+  it('dengan cover, foto, lapisan gelap, dan teks di atasnya tetap tampil tanpa placeholder', () => {
+    const project = projectSection(PHOTO);
+    expect(project).toContain('<img');
+    expect(project).toContain(PHOTO_OVERLAY);
+    expect(project).not.toMatch(placeholder('folder-git-?2'));
+
+    const achievement = achievementSection(PHOTO);
+    expect(achievement).toContain('<img');
+    expect(achievement).toContain(PHOTO_OVERLAY);
+    expect(achievement.match(/Dave, Sarah/g)).toHaveLength(2);
+    expect(achievement).toContain('>2026</span>');
+    expect(achievement).not.toMatch(placeholder('trophy'));
+  });
+
+  it('prestasi tanpa tim tidak menampilkan ikon anggota; tautan rincian tetap di kanan', () => {
+    expect(achievementSection(null)).toContain('lucide-users');
+    const html = achievementSection(null, []);
+    expect(html).not.toContain('lucide-users');
+    expect(html).toMatch(/<a class="[^"]*\bml-auto\b[^"]*" href="\/achievements\/contoh-juara-1"/);
   });
 });
 
@@ -162,8 +218,6 @@ describe('PortfolioFilter', () => {
       createElement(PortfolioFilter, {
         fields,
         values: {},
-        onChange: noop,
-        onReset: noop,
         totalResults: 4,
         resultLabel: 'prestasi',
       }),
@@ -179,8 +233,6 @@ describe('PortfolioFilter', () => {
       createElement(PortfolioFilter, {
         fields,
         values: { level: 'NASIONAL' },
-        onChange: noop,
-        onReset: noop,
       }),
     );
     expect(html).toContain('Reset filter');
@@ -268,40 +320,5 @@ describe('Button tautan eksternal', () => {
       const html = renderToStaticMarkup(Button({ href: '/x', external, 'aria-label': 'Lihat detail X', children: 'Detail' }));
       expect(html).toContain('aria-label="Lihat detail X"');
     }
-  });
-});
-
-describe('halaman daftar tanpa data', () => {
-  it('prestasi: hero PageHero dan pesan kosong tanpa statistik', async () => {
-    const { hero } = await getAchievementsPage();
-    const html = renderToStaticMarkup(await AchievementsPage());
-    expect(html).toContain('<h1');
-    expect(html).toContain(hero.title);
-    expect(html).toContain('Belum ada prestasi yang tersedia saat ini.');
-    expect(html).not.toContain('<dl');
-  });
-
-  it('project: hero PageHero dan pesan kosong', async () => {
-    const { hero } = await getProjectsPage();
-    const html = renderToStaticMarkup(await ProjectsPage());
-    expect(html).toContain('<h1');
-    expect(html).toContain(hero.title);
-    expect(html).toContain('Belum ada project yang tersedia.');
-  });
-});
-
-describe('halaman detail prestasi', () => {
-  it('menyatukan judul, hasil, info kompetisi, dan tanggal di hero tanpa tautan "Semua Prestasi"', async () => {
-    const achievement = UVICS_ACHIEVEMENTS[3];
-    const html = renderToStaticMarkup(
-      await AchievementDetailPage({ params: Promise.resolve({ slug: achievement.slug }) }),
-    );
-    expect(html.match(/<h1/g)).toHaveLength(1);
-    expect(html).toContain(achievement.title);
-    expect(html).toContain(achievement.ranking);
-    expect(html).toContain(achievement.competitionName);
-    expect(html).toContain(`dateTime="${achievement.achievementDate}"`);
-    expect(html).not.toContain('Semua Prestasi');
-    expect(html).not.toContain('href="/achievements"');
   });
 });

@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { AppError } from '@/lib/backend/errors';
 import { paginationMeta } from '@/lib/backend/validation';
 
@@ -11,7 +11,8 @@ export interface Paginated<T> {
 
 /** Sama dengan default `paginationSchema` backend. */
 export const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 100;
+/** Batas `page_size` backend. */
+export const MAX_PAGE_SIZE = 100;
 const MAX_SEARCH_LENGTH = 100;
 
 function first(params: SearchParams, key: string): string | undefined {
@@ -69,5 +70,40 @@ export async function orNotFound<T>(promise: Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof AppError && error.code === 'NOT_FOUND') notFound();
     throw error;
+  }
+}
+
+/** Mengubah NOT_FOUND dari sumber data menjadi `null` untuk fungsi detail; error lain dilempar ulang. */
+export async function orNull<T>(promise: Promise<T>): Promise<T | null> {
+  try {
+    return await promise;
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'NOT_FOUND') return null;
+    throw error;
+  }
+}
+
+/** Beranda tidak punya `loading.tsx`, jadi satu sumber yang menggantung menahan seluruh halaman. */
+const SECTION_TIMEOUT_MS = 5_000;
+
+/**
+ * Fallback section beranda: sumber yang gagal atau melewati 5 detik dicatat di server dan menjadi daftar
+ * kosong, supaya section lain tetap tampil. Halaman daftar dan detail tidak memakainya; galatnya ke `error.tsx`.
+ */
+export async function orEmpty<T>(source: string, promise: Promise<T[]>): Promise<T[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Tidak ada jawaban dalam ${SECTION_TIMEOUT_MS} ms`)), SECTION_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } catch (error) {
+    // Sinyal internal Next.js (mis. `cookies()` saat prerender) bukan kegagalan sumber data; bila ditelan,
+    // build menyimpan beranda statis dengan section kosong.
+    unstable_rethrow(error);
+    console.error('home.section_unavailable', source, error);
+    return [];
+  } finally {
+    clearTimeout(timer);
   }
 }

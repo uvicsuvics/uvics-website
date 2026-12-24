@@ -1,8 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompetitionsSection } from "@/components/sections/CompetitionsSection";
-import { UVICS_COMPETITIONS } from "@/data/mock/competitions";
 import {
   getCompetitionBoard,
   getCompetitionBySlug,
@@ -11,61 +10,100 @@ import {
   getRelatedCompetitions,
   groupCompetitions,
 } from "@/lib/services/competitionService";
-import { Constants } from "@/types/database";
+import { tables } from "@/tests/e2e/support/fixtures.mjs";
+import { clientReplying, startStub } from "@/tests/stub-client";
 import type { Competition } from "@/types/competition";
 
+const { serverClient } = vi.hoisted(() => ({ serverClient: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ serverClient }));
+
+let stub: Awaited<ReturnType<typeof startStub>>;
+beforeAll(async () => {
+  stub = await startStub();
+});
+beforeEach(() => {
+  serverClient.mockReset().mockResolvedValue(stub.client);
+});
+afterAll(() => stub.close());
+
+const PUBLISHED = tables.competitions.filter((row) => row.publication_status === "PUBLISHED");
+const DRAFT = tables.competitions.find((row) => row.publication_status === "DRAFT")!;
+
 describe("competition service", () => {
-  it("mengembalikan DTO dan meta pagination kontrak backend", async () => {
-    const result = await getCompetitions({ page_size: 2 });
-    expect(result.items).toHaveLength(2);
-    expect(result.pagination).toEqual({
-      page: 1,
-      page_size: 2,
-      total_items: UVICS_COMPETITIONS.length,
-      total_pages: Math.ceil(UVICS_COMPETITIONS.length / 2),
+  it("mengembalikan DTO terbit dan meta pagination backend", async () => {
+    const { items, pagination } = await getCompetitions({ page: 2, page_size: 3 });
+    expect(items.map(({ id }) => id)).toEqual(PUBLISHED.slice(3, 6).map(({ id }) => id));
+    expect(items[0]).toHaveProperty("registrationDeadline");
+    expect(items[0]).not.toHaveProperty("registration_deadline");
+    expect(pagination).toEqual({
+      page: 2,
+      page_size: 3,
+      total_items: PUBLISHED.length,
+      total_pages: Math.ceil(PUBLISHED.length / 3),
     });
   });
 
-  it("mencari judul dan penyelenggara seperti backend", async () => {
-    // Satu kata tanpa tanda baca; karakter seperti "(" ikut dibuang normalizeSearch.
-    const target = UVICS_COMPETITIONS[0];
-    const word = target.title.split(" ")[0];
-    const { items } = await getCompetitions({ search: `${word.toUpperCase()}%`, page_size: 100 });
-    expect(items.map(({ id }) => id)).toContain(target.id);
-    expect((await getCompetitions({ search: "hackathon", page_size: 100 })).items.length).toBeGreaterThan(0);
-  });
-
-  it("memfilter status dan featured", async () => {
+  it("memfilter status dan featured di backend; boolean featured dikirim sebagai string GET", async () => {
     const { items } = await getCompetitions({ status: "OPEN", page_size: 100 });
     expect(items.length).toBeGreaterThan(0);
     expect(items.every(({ status }) => status === "OPEN")).toBe(true);
-    expect((await getCompetitions({ featured: true, page_size: 1 })).items[0]?.featured).toBe(true);
+
+    const featured = await getCompetitions({ featured: true, page_size: 1 });
+    expect(featured.items[0]?.featured).toBe(true);
+    const others = await getCompetitions({ featured: false, page_size: 100 });
+    expect(others.items.length).toBeGreaterThan(0);
+    expect(others.items.some((c) => c.featured)).toBe(false);
   });
 
-  it("404 untuk halaman di luar total, tetapi halaman 1 kosong tetap valid", async () => {
-    await expect(getCompetitions({ page: 99, page_size: 6 })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(getCompetitions({ search: "tidakadayangcocok" })).resolves.toMatchObject({
+  it("meneruskan pencarian ke backend", async () => {
+    const { client, urls } = clientReplying(200, []);
+    serverClient.mockResolvedValue(client);
+    await expect(getCompetitions({ search: "hackathon%" })).resolves.toMatchObject({
       items: [],
       pagination: { total_items: 0 },
     });
+    expect(urls[0]).toContain("or=(title.ilike.%hackathon%,organizer.ilike.%hackathon%)");
+    expect(urls[0]).toContain("publication_status=eq.PUBLISHED");
   });
 
-  it("detail null untuk slug tidak dikenal, dan kompetisi terkait tanpa dirinya sendiri", async () => {
-    expect(await getCompetitionBySlug("tidak-ada")).toBeNull();
-    const slug = UVICS_COMPETITIONS[0].slug;
-    const related = await getRelatedCompetitions(slug);
-    expect(related.length).toBeLessThanOrEqual(3);
-    expect(related.map((c) => c.slug)).not.toContain(slug);
-  });
-
-  it("mock hanya berisi field DTO, kode enum DB, dan tanggal YYYY-MM-DD", () => {
-    const keys = ["category", "competitionDate", "description", "eligibility", "featured", "guidebookUrl", "id", "level", "organizer", "poster", "registrationDeadline", "registrationUrl", "slug", "status", "teamSize", "title"];
-    for (const c of UVICS_COMPETITIONS) {
-      expect(Object.keys(c).sort()).toEqual(keys);
-      expect(Constants.public.Enums.competition_status).toContain(c.status);
-      if (c.level) expect(Constants.public.Enums.content_level).toContain(c.level);
-      for (const d of [c.registrationDeadline, c.competitionDate]) if (d) expect(d).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  it("detail null untuk slug tidak dikenal, tidak valid, dan draft", async () => {
+    expect((await getCompetitionBySlug(PUBLISHED[0].slug))?.id).toBe(PUBLISHED[0].id);
+    for (const slug of ["tidak-ada", "Slug Tidak Valid", DRAFT.slug]) {
+      expect(await getCompetitionBySlug(slug)).toBeNull();
+      expect(await getRelatedCompetitions(slug)).toEqual([]);
     }
+  });
+
+  it("galat backend dilempar, bukan disamarkan sebagai kosong atau tidak ditemukan", async () => {
+    serverClient.mockResolvedValue(clientReplying(500, { code: "XX000", message: "rahasia provider" }).client);
+    for (const call of [
+      () => getCompetitions(),
+      () => getCompetitionBySlug(PUBLISHED[0].slug),
+      () => getRelatedCompetitions(PUBLISHED[0].slug),
+      () => getCompetitionBoard(),
+      () => getCompetitionCategories(),
+    ]) {
+      await expect(call()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      await expect(call()).rejects.not.toThrow(/rahasia/);
+    }
+  });
+
+  it("404 dari backend untuk halaman di luar total diteruskan", async () => {
+    serverClient.mockResolvedValue(clientReplying(416, { code: "PGRST103" }).client);
+    await expect(getCompetitions({ page: 99, page_size: 6 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("kompetisi terkait: kategori atau level sama, tanpa dirinya sendiri, maksimal limit", async () => {
+    const current = PUBLISHED.find((c) => c.category === "Hackathon" && c.level === "NASIONAL")!;
+    const related = await getRelatedCompetitions(current.slug, 2);
+    expect(related).toHaveLength(2);
+    for (const c of await getRelatedCompetitions(current.slug, 100)) {
+      expect(c.id).not.toBe(current.id);
+      expect(c.category === current.category || c.level === current.level).toBe(true);
+    }
+    // Kategori dan level kosong tidak dianggap sama dengan yang kosong lainnya.
+    const bare = PUBLISHED.find((c) => c.category === null && c.level === null)!;
+    expect(await getRelatedCompetitions(bare.slug)).toEqual([]);
   });
 });
 
@@ -115,7 +153,7 @@ describe("papan kompetisi", () => {
     const board = await getCompetitionBoard({ status: "OPEN", level: "NASIONAL" });
     expect(board.groups.map((g) => g.status)).toEqual(["OPEN"]);
     expect(board.groups[0].items.every((c) => c.level === "NASIONAL")).toBe(true);
-    const nasional = UVICS_COMPETITIONS.filter((c) => c.level === "NASIONAL");
+    const nasional = PUBLISHED.filter((c) => c.level === "NASIONAL");
     expect(board.statusCounts.CLOSED).toBe(nasional.filter((c) => c.status === "CLOSED").length);
     expect(board.total).toBe(nasional.length);
   });
@@ -128,10 +166,10 @@ describe("papan kompetisi", () => {
   });
 
   it("deadline terdekat: kompetisi dibuka yang batasnya belum lewat, tanpa melihat filter", async () => {
-    const today = "2026-10-10";
-    const upcoming = UVICS_COMPETITIONS.filter(
-      (c) => c.status === "OPEN" && c.registrationDeadline !== null && c.registrationDeadline >= today,
-    ).sort((a, b) => a.registrationDeadline!.localeCompare(b.registrationDeadline!));
+    const today = new Date().toISOString().slice(0, 10);
+    const upcoming = PUBLISHED.filter(
+      (c) => c.status === "OPEN" && c.registration_deadline !== null && c.registration_deadline >= today,
+    ).sort((a, b) => a.registration_deadline!.localeCompare(b.registration_deadline!));
     expect(upcoming.length).toBeGreaterThan(0);
     const board = await getCompetitionBoard({ status: "FINISHED" }, { today });
     expect(board.nearestDeadline?.id).toBe(upcoming[0].id);
