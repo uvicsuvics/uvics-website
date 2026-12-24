@@ -17,12 +17,13 @@ import { getDepartments } from "@/lib/services/departmentService";
 import { getActivePeriod, getCoreTeam } from "@/lib/services/organizationService";
 import { getPrograms } from "@/lib/services/programService";
 import { getAllProjects } from "@/lib/services/projectService";
+import { orEmpty } from "@/lib/services/query";
 
 export default async function Home() {
-  const [{ items: competitions }, projects, achievements, departments, programs, activePeriod] = await Promise.all([
-    getCompetitions({ page_size: 3 }),
-    getAllProjects(),
-    getAllAchievements(),
+  const [competitions, projects, achievements, departments, programs, activePeriod] = await Promise.all([
+    orEmpty("competitions", getCompetitions({ page_size: 3 }).then(({ items }) => items)),
+    orEmpty("projects", getAllProjects()),
+    orEmpty("achievements", getAllAchievements()),
     getDepartments(),
     getPrograms({ limit: 6 }),
     getActivePeriod(),

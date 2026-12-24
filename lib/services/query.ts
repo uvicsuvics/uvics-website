@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { AppError } from '@/lib/backend/errors';
 import { paginationMeta } from '@/lib/backend/validation';
 
@@ -80,5 +80,21 @@ export async function orNull<T>(promise: Promise<T>): Promise<T | null> {
   } catch (error) {
     if (error instanceof AppError && error.code === 'NOT_FOUND') return null;
     throw error;
+  }
+}
+
+/**
+ * Fallback section beranda: kegagalan satu sumber dicatat di server dan menjadi daftar kosong,
+ * supaya section lain tetap tampil. Halaman daftar dan detail tidak memakainya; galatnya ke `error.tsx`.
+ */
+export async function orEmpty<T>(source: string, promise: Promise<T[]>): Promise<T[]> {
+  try {
+    return await promise;
+  } catch (error) {
+    // Sinyal internal Next.js (mis. `cookies()` saat prerender) bukan kegagalan sumber data; bila ditelan,
+    // build menyimpan beranda statis dengan section kosong.
+    unstable_rethrow(error);
+    console.error('home.section_unavailable', source, error);
+    return [];
   }
 }
