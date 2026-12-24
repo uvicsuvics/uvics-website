@@ -3,6 +3,7 @@ import { getPublicCompetitionBySlug, listPublicCompetitions, normalizeSearch } f
 import { todayInWita } from "@/lib/format/date";
 import { toCompetition } from "@/lib/services/contentMappers";
 import { orNull, type Paginated } from "@/lib/services/query";
+import { uniqueSorted } from "@/lib/services/shared";
 import { serverClient } from "@/lib/supabase/server";
 import {
   COMPETITION_STATUS_ORDER,
@@ -126,6 +127,5 @@ export async function getCompetitionBoard(
 
 /** Kategori unik dari semua kompetisi publik, terurut alfabet, untuk pilihan filter. */
 export async function getCompetitionCategories(): Promise<string[]> {
-  const categories = (await listAllCompetitions()).flatMap((c) => (c.category ? [c.category] : []));
-  return [...new Set(categories)].sort((a, b) => a.localeCompare(b));
+  return uniqueSorted((await listAllCompetitions()).map(({ category }) => category));
 }

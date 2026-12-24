@@ -12,16 +12,11 @@ import { formatPeriod } from "@/lib/format/date";
 import { PROJECT_STATUS_LABELS } from "@/lib/format/labels";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { getProjectBySlug, getProjects, getRelatedProjects } from "@/lib/services/projectService";
+import { getProjectBySlug, getRelatedProjects } from "@/lib/services/projectService";
 import { cn } from "@/lib/utils";
 
 interface ProjectDetailPageProps {
   params: Promise<{ slug: string }>;
-}
-
-export async function generateStaticParams() {
-  const items = await getProjects();
-  return items.map(({ project }) => ({ slug: project.slug }));
 }
 
 export async function generateMetadata({ params }: ProjectDetailPageProps): Promise<Metadata> {
@@ -41,6 +36,7 @@ export async function generateMetadata({ params }: ProjectDetailPageProps): Prom
   };
 }
 
+// Tanpa loading.tsx di segmen ini: notFound() harus terjadi sebelum streaming agar status HTTP 404.
 export default async function ProjectDetailPage({ params }: ProjectDetailPageProps) {
   const { slug } = await params;
   const detail = await getProjectBySlug(slug);
@@ -112,12 +108,14 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
             )}
           </div>
 
-          <section aria-labelledby="overview-heading" className="flex flex-col gap-3">
-            <h2 id="overview-heading" className="font-heading text-xl font-bold text-gray-900 sm:text-2xl">
-              Ikhtisar
-            </h2>
-            <p className="leading-relaxed text-gray-700">{description}</p>
-          </section>
+          {description ? (
+            <section aria-labelledby="overview-heading" className="flex flex-col gap-3">
+              <h2 id="overview-heading" className="font-heading text-xl font-bold text-gray-900 sm:text-2xl">
+                Ikhtisar
+              </h2>
+              <p className="leading-relaxed text-gray-700">{description}</p>
+            </section>
+          ) : null}
 
           <section aria-labelledby="team-heading" className="flex flex-col gap-4">
             <h2 id="team-heading" className="font-heading text-xl font-bold text-gray-900 sm:text-2xl">

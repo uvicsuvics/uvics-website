@@ -11,7 +11,8 @@ export interface Paginated<T> {
 
 /** Sama dengan default `paginationSchema` backend. */
 export const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 100;
+/** Batas `page_size` backend. */
+export const MAX_PAGE_SIZE = 100;
 const MAX_SEARCH_LENGTH = 100;
 
 function first(params: SearchParams, key: string): string | undefined {

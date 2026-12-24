@@ -1,53 +1,37 @@
-'use client';
-
-import { useMemo, useRef, useState } from 'react';
 import { SearchX } from 'lucide-react';
-import { PortfolioFilter } from '@/components/portfolio/PortfolioFilter';
+import { PortfolioFilter, type PortfolioFilterField } from '@/components/portfolio/PortfolioFilter';
 import { ProjectCard } from '@/components/portfolio/ProjectCard';
-import { filterProjects, getProjectFilterFields } from '@/components/portfolio/projectFilters';
+import { toValueOptions } from '@/components/portfolio/portfolioLabels';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
-import type { ProjectWithRelations } from '@/types/portfolio';
+import { PROJECT_STATUS_LABELS, toOptions } from '@/lib/format/labels';
+import type { Paginated } from '@/lib/services/query';
+import { listHref } from '@/lib/utils';
+import type { ProjectFilterOptions, ProjectFilters, ProjectWithRelations } from '@/types/portfolio';
 
-const ITEMS_PER_PAGE = 6;
+const LIST_ID = 'semua-project';
 
 interface ProjectsExplorerProps {
-  items: ProjectWithRelations[];
+  result: Paginated<ProjectWithRelations>;
+  filters: ProjectFilters;
+  options: ProjectFilterOptions;
 }
 
-/** Filter, grid, pagination, dan empty state daftar project (state di sisi client). */
-export function ProjectsExplorer({ items }: ProjectsExplorerProps) {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [page, setPage] = useState(1);
-  const sectionRef = useRef<HTMLElement>(null);
-
-  const fields = useMemo(() => getProjectFilterFields(items), [items]);
-  const filtered = useMemo(() => filterProjects(items, values), [items, values]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages);
-  const visible = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
-
-  function handleChange(fieldId: string, value: string) {
-    setValues((previous) => ({ ...previous, [fieldId]: value }));
-    setPage(1);
-  }
-
-  function handleReset() {
-    setValues({});
-    setPage(1);
-  }
-
-  function handlePageChange(nextPage: number) {
-    setPage(nextPage);
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    sectionRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-  }
+/** Filter, grid, pagination, dan pesan tanpa hasil daftar project; filter dan halaman hidup di URL. */
+export function ProjectsExplorer({ result, filters, options }: ProjectsExplorerProps) {
+  const { items, pagination } = result;
+  const fields: PortfolioFilterField[] = [
+    { id: 'year', label: 'Tahun', options: toValueOptions(options.years) },
+    { id: 'status', label: 'Status', options: toOptions(PROJECT_STATUS_LABELS) },
+    ...(options.categories.length > 0
+      ? [{ id: 'category', label: 'Kategori', options: toValueOptions(options.categories) }]
+      : []),
+  ];
 
   return (
     <section
-      ref={sectionRef}
+      id={LIST_ID}
       aria-labelledby="all-projects-heading"
       className="flex flex-col gap-6 mx-auto px-4 py-12 w-full max-w-7xl scroll-mt-20 sm:px-6 lg:px-8 lg:py-16"
     >
@@ -60,16 +44,14 @@ export function ProjectsExplorer({ items }: ProjectsExplorerProps) {
 
       <PortfolioFilter
         fields={fields}
-        values={values}
-        onChange={handleChange}
-        onReset={handleReset}
-        totalResults={filtered.length}
+        values={{ ...filters }}
+        totalResults={pagination.total_items}
         resultLabel="project"
       />
 
-      {visible.length > 0 ? (
+      {items.length > 0 ? (
         <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map(({ project }) => (
+          {items.map(({ project }) => (
             <li key={project.id}>
               <ProjectCard project={project} />
             </li>
@@ -79,23 +61,19 @@ export function ProjectsExplorer({ items }: ProjectsExplorerProps) {
         <EmptyState
           icon={SearchX}
           title="Project tidak ditemukan"
-          message={
-            items.length === 0 ? 'Belum ada project yang tersedia.' : 'Belum ada project untuk filter yang dipilih.'
-          }
+          message="Belum ada project untuk filter yang dipilih."
           action={
-            items.length > 0 ? (
-              <Button type="button" variant="outline" size="sm" onClick={handleReset}>
-                Reset filter
-              </Button>
-            ) : undefined
+            <Button variant="outline" size="sm" href={`/projects#${LIST_ID}`}>
+              Reset filter
+            </Button>
           }
         />
       )}
 
       <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        onPageChange={handlePageChange}
+        currentPage={pagination.page}
+        totalPages={pagination.total_pages}
+        getHref={(page) => `${listHref('/projects', { ...filters, page })}#${LIST_ID}`}
         label="Navigasi halaman project"
       />
     </section>

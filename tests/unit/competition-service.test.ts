@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompetitionsSection } from "@/components/sections/CompetitionsSection";
-import { UVICS_COMPETITIONS } from "@/data/mock/competitions";
 import {
   getCompetitionBoard,
   getCompetitionBySlug,
@@ -13,7 +12,6 @@ import {
 } from "@/lib/services/competitionService";
 import { tables } from "@/tests/e2e/support/fixtures.mjs";
 import { clientReplying, startStub } from "@/tests/stub-client";
-import { Constants } from "@/types/database";
 import type { Competition } from "@/types/competition";
 
 const { serverClient } = vi.hoisted(() => ({ serverClient: vi.fn() }));
@@ -106,16 +104,6 @@ describe("competition service", () => {
     // Kategori dan level kosong tidak dianggap sama dengan yang kosong lainnya.
     const bare = PUBLISHED.find((c) => c.category === null && c.level === null)!;
     expect(await getRelatedCompetitions(bare.slug)).toEqual([]);
-  });
-
-  it("mock hanya berisi field DTO, kode enum DB, dan tanggal YYYY-MM-DD", () => {
-    const keys = ["category", "competitionDate", "description", "eligibility", "featured", "guidebookUrl", "id", "level", "organizer", "poster", "registrationDeadline", "registrationUrl", "slug", "status", "teamSize", "title"];
-    for (const c of UVICS_COMPETITIONS) {
-      expect(Object.keys(c).sort()).toEqual(keys);
-      expect(Constants.public.Enums.competition_status).toContain(c.status);
-      if (c.level) expect(Constants.public.Enums.content_level).toContain(c.level);
-      for (const d of [c.registrationDeadline, c.competitionDate]) if (d) expect(d).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    }
   });
 });
 

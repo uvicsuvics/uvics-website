@@ -72,8 +72,7 @@ export function toAchievement(row: AchievementRow): AchievementWithRelations {
   };
 }
 
-/** Prestasi terkait digabungkan service, karena backend tidak mengirimnya bersama project. */
-export function toProject(row: ProjectRow): Omit<ProjectWithRelations, "achievements"> {
+export function toProject(row: ProjectRow): ProjectWithRelations {
   return {
     project: {
       id: row.id,

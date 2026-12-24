@@ -11,18 +11,18 @@ import { NewsSection } from "@/components/sections/NewsSection";
 import { OrganizationPreviewSection } from "@/components/sections/OrganizationPreviewSection";
 import { PartnersSection } from "@/components/sections/PartnersSection";
 import { JoinCTASection } from "@/components/sections/JoinCTASection";
-import { getAchievements } from "@/lib/services/achievementService";
+import { getAllAchievements } from "@/lib/services/achievementService";
 import { getCompetitions } from "@/lib/services/competitionService";
 import { getDepartments } from "@/lib/services/departmentService";
 import { getActivePeriod, getCoreTeam } from "@/lib/services/organizationService";
 import { getPrograms } from "@/lib/services/programService";
-import { getProjects } from "@/lib/services/projectService";
+import { getAllProjects } from "@/lib/services/projectService";
 
 export default async function Home() {
   const [{ items: competitions }, projects, achievements, departments, programs, activePeriod] = await Promise.all([
     getCompetitions({ page_size: 3 }),
-    getProjects(),
-    getAchievements(),
+    getAllProjects(),
+    getAllAchievements(),
     getDepartments(),
     getPrograms({ limit: 6 }),
     getActivePeriod(),

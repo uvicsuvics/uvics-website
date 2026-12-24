@@ -1,8 +1,6 @@
 import { Constants, type Enums } from '@/types/database';
 
-// Bentuk data portfolio mengikuti tabel `achievements`, `projects`, `achievement_members`,
-// dan `project_members` (supabase/migrations/20261004080000_content_foundation.sql),
-// supaya mock bisa diganti data Supabase tanpa mengubah pemanggil.
+// DTO publik portfolio: hasil mapper `lib/services/contentMappers.ts` dari proyeksi `lib/backend/content.ts`.
 
 export type ContentLevel = Enums<'content_level'>;
 
@@ -10,6 +8,9 @@ export type ContentLevel = Enums<'content_level'>;
 export const CONTENT_LEVELS = Constants.public.Enums.content_level;
 
 export type ProjectStatus = Enums<'project_status'>;
+
+/** Kode status project yang valid, dipakai UI tanpa mengimpor `@/types/database`. */
+export const PROJECT_STATUSES = Constants.public.Enums.project_status;
 
 export interface Achievement {
   id: string;
@@ -45,25 +46,6 @@ export interface Project {
 }
 
 /**
- * Peserta yang tertaut ke prestasi atau project (D18): member terdaftar lewat `memberId`,
- * peserta non-member lewat `memberName`. Minimal salah satu terisi.
- */
-interface Participation {
-  id: string;
-  memberId: string | null;
-  memberName: string | null;
-  role: string | null;
-}
-
-export interface AchievementMember extends Participation {
-  achievementId: string;
-}
-
-export interface ProjectMember extends Participation {
-  projectId: string;
-}
-
-/**
  * Anggota tim yang sudah digabung oleh service dari baris `achievement_members` atau `project_members`.
  * `name: null` berarti member tertaut tanpa proyeksi nama publik (kontrak #11, D02).
  * Sengaja tanpa `memberId`: objek ini sampai ke komponen client dan payload RSC publik (D21).
@@ -88,9 +70,50 @@ export interface AchievementDetail extends AchievementWithRelations {
   project: Project | null;
 }
 
+/** Filter URL `/achievements`; nilai kosong berarti "Semua". */
+export interface AchievementFilters {
+  year?: string;
+  level?: ContentLevel;
+  ranking?: string;
+  category?: string;
+}
+
+export interface AchievementQuery extends AchievementFilters {
+  page?: number;
+  page_size?: number;
+}
+
+/** Pilihan filter yang disusun dari data terbit. */
+export interface AchievementFilterOptions {
+  years: string[];
+  rankings: string[];
+  categories: string[];
+}
+
+/** Filter URL `/projects`; nilai kosong berarti "Semua". */
+export interface ProjectFilters {
+  year?: string;
+  status?: ProjectStatus;
+  category?: string;
+}
+
+export interface ProjectQuery extends ProjectFilters {
+  page?: number;
+  page_size?: number;
+}
+
+/** Pilihan filter yang disusun dari data terbit. */
+export interface ProjectFilterOptions {
+  years: string[];
+  categories: string[];
+}
+
 export interface ProjectWithRelations {
   project: Project;
   members: PortfolioTeamMember[];
+}
+
+export interface ProjectDetail extends ProjectWithRelations {
   /** Prestasi yang relasi `project`-nya menunjuk project ini, terbaru lebih dulu. */
   achievements: AchievementWithRelations[];
 }
