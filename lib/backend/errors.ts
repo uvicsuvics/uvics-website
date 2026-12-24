@@ -2,6 +2,7 @@
 export const DB_ERROR_HINT = {
   POSITION_DEPARTMENT_REQUIRED: "position_department_required",
   END_DATE_BEFORE_START_DATE: "end_date_before_start_date",
+  MEDIA_NOT_PUBLIC: "media_not_public",
 } as const;
 
 export const ERROR_STATUS = {

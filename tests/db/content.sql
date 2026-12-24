@@ -1912,5 +1912,146 @@ begin
   end if;
 end$$;
 
+-- =====================================================================
+-- Issue #88: Block publishing content with private/non-PUBLIC media
+-- =====================================================================
+insert into private.upload_intents (
+  id, owner_id, category, kind, format, byte_size, content_type,
+  public_id, asset_id, version, status, issued_at, expires_at,
+  cleanup_status, publication_status
+) values
+  ('00000000-0000-4000-8000-000000008801', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
+   'uvics/pending/8801', 'asset-8801', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
+   'HELD', 'PRIVATE'),
+  ('00000000-0000-4000-8000-000000008802', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
+   'uvics/pending/8802', 'asset-8802', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
+   'HELD', 'PRIVATE'),
+  ('00000000-0000-4000-8000-000000008803', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
+   'uvics/pending/8803', 'asset-8803', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
+   'HELD', 'PRIVATE'),
+  ('00000000-0000-4000-8000-000000008804', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'pdf', 2048, 'application/pdf',
+   'uvics/pending/8804', 'asset-8804', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
+   'HELD', 'PRIVATE');
+
+-- Helper privat assert_media_is_public tidak boleh bisa dijalankan anon/authenticated/service_role
+do $$
+declare
+  r text;
+begin
+  foreach r in array array['anon', 'authenticated', 'service_role'] loop
+    if has_function_privilege(r, 'private.assert_media_is_public(text,text,uuid)', 'execute') then
+      raise exception '% should not execute private.assert_media_is_public', r;
+    end if;
+  end loop;
+end$$;
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  v_comp_id uuid;
+  v_ach_id uuid;
+  v_proj_id uuid;
+  v_hint text;
+begin
+  v_comp_id := (public.create_competition(jsonb_build_object(
+    'title', 'Gate Lomba #88', 'slug', 'gate-lomba-88', 'organizer', 'UVICS',
+    'poster', '00000000-0000-4000-8000-000000008801'
+  ))->>'id')::uuid;
+  v_ach_id := (public.create_achievement(jsonb_build_object(
+    'title', 'Gate Prestasi #88', 'slug', 'gate-prestasi-88', 'competition_name', 'Hack',
+    'ranking', 'Juara 1', 'achievement_date', '2026-12-01',
+    'cover_image', '00000000-0000-4000-8000-000000008802',
+    'certificate_file', '00000000-0000-4000-8000-000000008804'
+  ))->>'id')::uuid;
+  v_proj_id := (public.create_project(jsonb_build_object(
+    'title', 'Gate Project #88', 'slug', 'gate-project-88', 'summary', 'Ringkasan',
+    'cover_image', '00000000-0000-4000-8000-000000008803'
+  ))->>'id')::uuid;
+
+  perform set_config('uvics.g88_comp', v_comp_id::text, true);
+  perform set_config('uvics.g88_ach', v_ach_id::text, true);
+  perform set_config('uvics.g88_proj', v_proj_id::text, true);
+
+  -- Harus ditolak 22023 + hint media_not_public selama intent masih PRIVATE
+  begin
+    perform public.publish_competition(v_comp_id);
+    raise exception 'publish_competition should reject private poster';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+
+  begin
+    perform public.publish_achievement(v_ach_id);
+    raise exception 'publish_achievement should reject private cover_image';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+
+  begin
+    perform public.publish_project(v_proj_id);
+    raise exception 'publish_project should reject private cover_image';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+end$$;
+reset role;
+
+-- Tandai ketiga intent media publik menjadi PUBLIC (certificate 8804 tetap PRIVATE!)
+update private.upload_intents
+set publication_status = 'PUBLIC',
+    published_public_id = 'uvics/published/' || id::text,
+    published_asset_id = 'pub-' || id::text,
+    published_version = 1
+where id in (
+  '00000000-0000-4000-8000-000000008801',
+  '00000000-0000-4000-8000-000000008802',
+  '00000000-0000-4000-8000-000000008803'
+);
+
+-- Setelah media publik menjadi PUBLIC, admin aktif dapat menerbitkan ketiga konten
+-- (certificate_file tetap PRIVATE dan tidak menghalangi publish_achievement)
+set local role authenticated;
+select public.publish_competition(current_setting('uvics.g88_comp')::uuid);
+select public.publish_achievement(current_setting('uvics.g88_ach')::uuid);
+select public.publish_project(current_setting('uvics.g88_proj')::uuid);
+reset role;
+
+do $$
+begin
+  if (select publication_status from public.competitions where id = current_setting('uvics.g88_comp')::uuid) <> 'PUBLISHED'
+     or (select publication_status from public.achievements where id = current_setting('uvics.g88_ach')::uuid) <> 'PUBLISHED'
+     or (select publication_status from public.projects where id = current_setting('uvics.g88_proj')::uuid) <> 'PUBLISHED'
+     or (select publication_status from private.upload_intents where id = '00000000-0000-4000-8000-000000008804') <> 'PRIVATE' then
+    raise exception '#88 publish after PUBLIC media failed';
+  end if;
+end$$;
+
+-- anon tidak boleh membaca draft dan tidak bisa memanggil publish_*
+set local role anon;
+select set_config('request.jwt.claims', '{}', true);
+do $$
+begin
+  begin
+    perform public.publish_competition(current_setting('uvics.g88_comp')::uuid);
+    raise exception 'anon should not execute publish_competition';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.publish_achievement(current_setting('uvics.g88_ach')::uuid);
+    raise exception 'anon should not execute publish_achievement';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.publish_project(current_setting('uvics.g88_proj')::uuid);
+    raise exception 'anon should not execute publish_project';
+  exception when insufficient_privilege then null;
+  end;
+end$$;
+reset role;
+
 rollback;
 

@@ -701,4 +701,81 @@ begin
   end if;
 end$$;
 
+-- =====================================================================
+-- Issue #88 (extended): Block publish_post / publish_event with non-PUBLIC media
+-- =====================================================================
+insert into private.upload_intents (
+  id, owner_id, category, kind, format, byte_size, content_type,
+  public_id, asset_id, version, status, issued_at, expires_at,
+  cleanup_status, publication_status
+) values
+  ('00000000-0000-4000-8000-000000008811', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'png', 1024, 'image/png',
+   'uvics/pending/8811', 'asset-8811', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
+   'HELD', 'PRIVATE'),
+  ('00000000-0000-4000-8000-000000008812', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
+   'uvics/pending/8812', 'asset-8812', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
+   'HELD', 'PRIVATE');
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  v_post_id uuid;
+  v_event_id uuid;
+  v_hint text;
+begin
+  v_post_id := (public.create_post(jsonb_build_object(
+    'title', 'Gate Post #88', 'slug', 'gate-post-88',
+    'thumbnail', '00000000-0000-4000-8000-000000008811'
+  ))->>'id')::uuid;
+  v_event_id := (public.create_event(jsonb_build_object(
+    'title', 'Gate Event #88', 'slug', 'gate-event-88',
+    'start_at', '2026-12-20T06:00:00Z',
+    'poster', '00000000-0000-4000-8000-000000008812'
+  ))->>'id')::uuid;
+
+  perform set_config('uvics.g88_post', v_post_id::text, true);
+  perform set_config('uvics.g88_event', v_event_id::text, true);
+
+  begin
+    perform public.publish_post(v_post_id);
+    raise exception 'publish_post should reject private thumbnail';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+
+  begin
+    perform public.publish_event(v_event_id);
+    raise exception 'publish_event should reject private poster';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+end$$;
+reset role;
+
+update private.upload_intents
+set publication_status = 'PUBLIC',
+    published_public_id = 'uvics/published/' || id::text,
+    published_asset_id = 'pub-' || id::text,
+    published_version = 1
+where id in (
+  '00000000-0000-4000-8000-000000008811',
+  '00000000-0000-4000-8000-000000008812'
+);
+
+set local role authenticated;
+select public.publish_post(current_setting('uvics.g88_post')::uuid);
+select public.publish_event(current_setting('uvics.g88_event')::uuid);
+reset role;
+
+do $$
+begin
+  if (select status from public.posts where id = current_setting('uvics.g88_post')::uuid) <> 'PUBLISHED'
+     or (select publication_status from public.events where id = current_setting('uvics.g88_event')::uuid) <> 'PUBLISHED' then
+    raise exception '#88 publish_post/publish_event after PUBLIC media failed';
+  end if;
+end$$;
+
 rollback;
