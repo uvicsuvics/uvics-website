@@ -175,8 +175,8 @@ begin
     'POST_PUBLISHED',
     'post',
     p_id,
-    jsonb_build_object('status', previous.status, 'published_at', previous.published_at),
-    jsonb_build_object('status', 'PUBLISHED', 'published_at', r.published_at)
+    jsonb_build_object('status', previous.status),
+    jsonb_build_object('status', 'PUBLISHED')
   );
 
   return to_jsonb(r);
