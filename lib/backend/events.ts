@@ -157,14 +157,14 @@ export async function getPublicEventBySlug(client: Client, slug: string): Promis
   return toPublicEvent(data);
 }
 
-function writeError(error: { code?: string; message?: string }): never {
+function writeError(error: { code?: string; message?: string; hint?: string | null }): never {
   if (error.code === "23505") throw new AppError("CONFLICT", { fieldErrors: { slug: ["Slug sudah dipakai."] } });
   if (error.code === "23514" && error.message?.includes("events_end_after_start_check")) {
     throw new AppError("VALIDATION_ERROR", {
       fieldErrors: { end_at: ["Waktu selesai harus setelah atau sama dengan waktu mulai."] },
     });
   }
-  databaseError(error);
+  databaseError(error, "poster");
 }
 
 /** Daftar event untuk dashboard admin (D43, maksimal 100 baris). */
@@ -241,7 +241,7 @@ export async function publishEvent(client: Client, id: string): Promise<AdminEve
   if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND");
 
   const { data, error } = await client.rpc("publish_event", { p_id: id });
-  if (error) databaseError(error);
+  if (error) databaseError(error, "poster");
 
   const result = adminEventDto.safeParse(data);
   if (!result.success) throw new AppError("SERVICE_UNAVAILABLE");

@@ -31,9 +31,9 @@ import {
   updateEvent,
 } from "@/lib/backend/events";
 
-type Result = { data: unknown; error: { code?: string; message?: string } | null; count?: number | null };
+type Result = { data: unknown; error: { code?: string; message?: string; hint?: string } | null; count?: number | null };
 const ok = (data: unknown, count?: number): Result => ({ data, error: null, count });
-const fail = (code: string, message?: string): Result => ({ data: null, error: { code, message } });
+const fail = (code: string, message?: string, hint?: string): Result => ({ data: null, error: { code, message, hint } });
 
 // Compile-time guard: enum DB `event_status` dan proyeksi D41 selaras dengan types frontend.
 type DbEventStatus = Database["public"]["Enums"]["event_status"];
@@ -288,6 +288,25 @@ describe("admin news & events mutations (#77)", () => {
       "VALIDATION_ERROR",
     );
     expect(dbViolation.details.fieldErrors?.end_at).toBeDefined();
+  });
+
+  it("maps the media_not_public hint to the image field on publish and update (#88)", async () => {
+    const rejected = () => fakeClient({ rpc: fail("22023", undefined, "media_not_public") }).client;
+    const plain = () => fakeClient({ rpc: fail("22023") }).client;
+    const cases: Array<[string, (client: SupabaseClient<Database>) => Promise<unknown>]> = [
+      ["thumbnail", (client) => publishPost(client, ID)],
+      ["thumbnail", (client) => updatePost(client, ID, { thumbnail: MEDIA_ID })],
+      ["poster", (client) => publishEvent(client, ID)],
+      ["poster", (client) => updateEvent(client, ID, { poster: MEDIA_ID })],
+    ];
+    for (const [field, run] of cases) {
+      const err = await rejectsWith(run(rejected()), "VALIDATION_ERROR");
+      expect(err.details.fieldErrors).toEqual({
+        [field]: ["Gambar belum dipublikasikan, jadi belum bisa tampil di konten terbit."],
+      });
+      // 22023 tanpa hint tetap seperti sebelumnya.
+      expect((await rejectsWith(run(plain()), "VALIDATION_ERROR")).details.fieldErrors).toBeUndefined();
+    }
   });
 
   it("maps duplicate slug (23505) to CONFLICT with field_errors.slug on every create/update (AC #2)", async () => {

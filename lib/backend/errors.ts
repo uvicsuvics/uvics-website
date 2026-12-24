@@ -83,7 +83,17 @@ export function httpFailure(error: unknown) {
     },
   });
 }
-export function databaseError(error: { code?: string } | null): never {
+/** @param imageField - field gambar yang ditandai bila gate #88 menolak gambar yang belum publik */
+export function databaseError(
+  error: { code?: string; hint?: string | null } | null,
+  imageField?: string,
+): never {
+  if (imageField && error?.hint === DB_ERROR_HINT.MEDIA_NOT_PUBLIC)
+    throw new AppError("VALIDATION_ERROR", {
+      fieldErrors: {
+        [imageField]: ["Gambar belum dipublikasikan, jadi belum bisa tampil di konten terbit."],
+      },
+    });
   if (error?.code === "42501") throw new AppError("FORBIDDEN");
   if (
     error?.code === "23001" ||
