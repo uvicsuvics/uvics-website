@@ -83,18 +83,27 @@ export async function orNull<T>(promise: Promise<T>): Promise<T | null> {
   }
 }
 
+/** Beranda tidak punya `loading.tsx`, jadi satu sumber yang menggantung menahan seluruh halaman. */
+const SECTION_TIMEOUT_MS = 5_000;
+
 /**
- * Fallback section beranda: kegagalan satu sumber dicatat di server dan menjadi daftar kosong,
- * supaya section lain tetap tampil. Halaman daftar dan detail tidak memakainya; galatnya ke `error.tsx`.
+ * Fallback section beranda: sumber yang gagal atau melewati 5 detik dicatat di server dan menjadi daftar
+ * kosong, supaya section lain tetap tampil. Halaman daftar dan detail tidak memakainya; galatnya ke `error.tsx`.
  */
 export async function orEmpty<T>(source: string, promise: Promise<T[]>): Promise<T[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Tidak ada jawaban dalam ${SECTION_TIMEOUT_MS} ms`)), SECTION_TIMEOUT_MS);
+  });
   try {
-    return await promise;
+    return await Promise.race([promise, timeout]);
   } catch (error) {
     // Sinyal internal Next.js (mis. `cookies()` saat prerender) bukan kegagalan sumber data; bila ditelan,
     // build menyimpan beranda statis dengan section kosong.
     unstable_rethrow(error);
     console.error('home.section_unavailable', source, error);
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }

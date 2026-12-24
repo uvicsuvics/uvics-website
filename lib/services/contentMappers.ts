@@ -37,7 +37,8 @@ export function toCompetition(row: CompetitionRow): Competition {
     title: row.title,
     organizer: row.organizer,
     description: row.description,
-    category: row.category,
+    // Backend menerima teks kosong untuk kategori kompetisi; tanpa ini muncul pilihan filter tanpa nama.
+    category: row.category || null,
     level: row.level,
     registrationDeadline: row.registration_deadline,
     competitionDate: row.competition_date,

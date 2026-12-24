@@ -231,6 +231,14 @@ test("public navigation: achievement filters and pages live in the URL and open 
   await expect(page).toHaveURL(/\/achievements#semua-prestasi$/);
   await expect(list.getByLabel("Tahun")).toHaveValue("");
 
+  // Dua pilihan berturut-turut tanpa menunggu navigasi: keduanya harus terbawa.
+  await list.getByLabel("Tahun").selectOption("2025");
+  await list.getByLabel("Ranking").selectOption("Juara 1");
+  await expect(page).toHaveURL(/\/achievements\?year=2025&ranking=Juara(\+|%20)1$/);
+  await list.getByRole("button", { name: "Reset filter" }).click();
+  await expect(page).toHaveURL(/\/achievements$/);
+  await expect(list.getByRole("heading", { level: 3 })).toHaveCount(6);
+
   await list.getByRole("link", { name: /Contoh: Juara 1 Hackathon Nasional/ }).click();
   await expect(page).toHaveURL(/\/achievements\/contoh-juara-hackathon$/);
   await expect(page.getByRole("heading", { level: 1, name: "Contoh: Juara 1 Hackathon Nasional" })).toBeVisible();
@@ -276,7 +284,7 @@ test("public navigation: achievement and project listings tolerate bad params an
 });
 
 test("public navigation: public HTML and RSC payloads carry no private fields or drafts", async ({ request }) => {
-  const PRIVATE = /member_?id|project_?id|publication_?status|certificate_?file|contoh-draf|Contoh: Draf|00000000-0000-4000-8000-000000002001/i;
+  const PRIVATE = /member_?id|project_?id|publication_?status|certificate_?file|contoh-draf|Contoh: Draf|00000000-0000-4000-8000-00000000(2|9)001/i;
   for (const path of [
     "/",
     "/competitions",

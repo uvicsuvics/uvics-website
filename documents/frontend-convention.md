@@ -63,7 +63,7 @@ Aturan:
 - Daftar berpagination: `get<Domain>s(query?): Promise<Paginated<T>>`, contoh `getCompetitions`. Domain kecil yang tidak dipaginasi: `Promise<T[]>`.
 - Detail: `get<Domain>BySlug(slug): Promise<T | null>` dibungkus `cache()` dari `react`, dengan `notFound()` di halaman bila `null`.
 - Halaman daftar berpagination yang page-nya di luar jangkauan membungkus pemanggilan dengan `orNotFound` (sumber melempar `AppError` `NOT_FOUND`, helper mengubahnya menjadi `notFound()`). Kegagalan sumber data lain dilempar ke `error.tsx`.
-- Halaman komposit (beranda): kegagalan satu section tidak boleh menjatuhkan seluruh halaman. Setiap sumber backend dibungkus `orEmpty(nama, promise)` (`lib/services/query.ts`) di dalam `Promise.all`, yang mencatat error di server dan mengembalikan list kosong. Jangan menulis `.catch` sendiri: `orEmpty` meneruskan sinyal internal Next.js dengan `unstable_rethrow`; tanpa itu build menyimpan beranda statis dengan section kosong.
+- Halaman komposit (beranda): kegagalan satu section tidak boleh menjatuhkan seluruh halaman. Setiap sumber backend dibungkus `orEmpty(nama, promise)` (`lib/services/query.ts`) di dalam `Promise.all`, yang mencatat error di server dan mengembalikan list kosong, juga bila sumbernya tidak menjawab dalam 5 detik. Jangan menulis `.catch` sendiri: `orEmpty` meneruskan sinyal internal Next.js dengan `unstable_rethrow`; tanpa itu build menyimpan beranda statis dengan section kosong.
 - Baca publik dari backend memakai `serverClient()` (`lib/supabase/server.ts`) dan fungsi `lib/backend/content.ts` (`listPublicCompetitions`, `getPublicCompetitionBySlug`, dan sejenisnya).
 - Tidak ada `generateStaticParams` yang membaca database, karena build CI tidak punya database.
 - Client component menerima data lewat props dari Server Component, bukan memanggil service sendiri.
@@ -131,7 +131,7 @@ Filter dan halaman daftar hidup di URL supaya bisa dibagikan dan tombol back bek
 | `search` | `readSearch` | Dirapikan, maksimal 100 karakter; kosong menjadi `undefined` |
 | `status` | `readEnum(params, 'status', COMPETITION_STATUSES)` atau `PROJECT_STATUSES` | Harus termasuk daftar nilai; selain itu `undefined` (jatuh ke default, bukan error) |
 | `level` | `readEnum(params, 'level', CONTENT_LEVELS)` | Kode `content_level`; `CONTENT_LEVELS` diekspor `types/portfolio.ts` |
-| `category` | `readEnum(params, 'category', categories)` | Harus termasuk daftar dari service (`getCompetitionCategories`, `getAchievementFilterOptions`, `getProjectFilterOptions`); selain itu diabaikan. Filter tidak ditampilkan bila data belum punya kategori |
+| `category` | `readEnum(params, 'category', categories)` | Harus termasuk daftar dari service (`getCompetitionCategories`, `getAchievementFilterOptions`, `getProjectFilterOptions`); selain itu diabaikan. Di Prestasi dan Project, filter tidak ditampilkan bila data belum punya kategori |
 | `year`, `ranking` | `readEnum(params, 'year', options.years)` | Sama seperti `category`: pilihan disusun dari data terbit |
 | `featured` | tidak dibaca dari URL | Dipakai internal oleh page (mis. kompetisi unggulan), bukan filter pengguna |
 

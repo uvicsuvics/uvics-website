@@ -56,6 +56,15 @@ describe("beranda", () => {
 });
 
 describe("orEmpty", () => {
+  it("berhenti menunggu sumber yang menggantung, supaya beranda tidak ikut tertahan", async () => {
+    vi.useFakeTimers();
+    const result = orEmpty("projects", new Promise<never[]>(() => undefined));
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.useRealTimers();
+    await expect(Promise.race([result, Promise.resolve("masih menunggu")])).resolves.toEqual([]);
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith("home.section_unavailable", "projects", expect.any(Error));
+  });
+
   it("meneruskan galat internal Next.js, supaya cookies() tetap menandai beranda dinamis saat build", async () => {
     const bailout = new DynamicServerError("cookies");
     await expect(orEmpty("projects", Promise.reject(bailout))).rejects.toBe(bailout);

@@ -154,6 +154,10 @@ describe("mapper konten publik", () => {
     ]);
   });
 
+  it("kategori kompetisi berupa teks kosong (lolos skema backend) dianggap tidak ada", () => {
+    expect(toCompetition({ ...competitionRow, category: "" }).category).toBeNull();
+  });
+
   it("anggota: urutan sama untuk urutan baris apa pun, kunci unik, tanpa nama tetap ada di akhir", () => {
     const rows = [
       { member_name: null, role: "Backend Engineer" },
