@@ -304,6 +304,21 @@ insert into private.upload_intents (
   ('00000000-0000-4000-8000-000000007907', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000007907', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-post-7907', 1, 'webp', 1000, 100, 100),
   ('00000000-0000-4000-8000-000000007908', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000007908', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-evt-7908', 1, 'webp', 1000, 100, 100);
 
+-- Media publik untuk skenario publish_post/publish_event yang sudah ada (#88 mewajibkan PUBLIC sebelum terbit)
+update private.upload_intents
+set publication_status = 'PUBLIC',
+    published_public_id = 'uvics/published/' || id::text,
+    published_asset_id = 'pub-' || id::text,
+    published_version = 1
+where id in (
+  '00000000-0000-4000-8000-000000007901',
+  '00000000-0000-4000-8000-000000007902',
+  '00000000-0000-4000-8000-000000007903',
+  '00000000-0000-4000-8000-000000007904',
+  '00000000-0000-4000-8000-000000007907',
+  '00000000-0000-4000-8000-000000007908'
+);
+
 -- 5. Active admin: membaca semua baris, validasi media, RPC CRUD + publish + archive ter-audit
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
 set local role authenticated;
@@ -705,16 +720,12 @@ end$$;
 -- Issue #88 (extended): Block publish_post / publish_event with non-PUBLIC media
 -- =====================================================================
 insert into private.upload_intents (
-  id, owner_id, category, kind, format, byte_size, content_type,
-  public_id, asset_id, version, status, issued_at, expires_at,
-  cleanup_status, publication_status
+  id, owner_id, category, kind, public_id, preset, max_bytes,
+  issued_at, expires_at, cleanup_not_before, status, cleanup_status,
+  asset_id, version, format, bytes, width, height
 ) values
-  ('00000000-0000-4000-8000-000000008811', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'png', 1024, 'image/png',
-   'uvics/pending/8811', 'asset-8811', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
-   'HELD', 'PRIVATE'),
-  ('00000000-0000-4000-8000-000000008812', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
-   'uvics/pending/8812', 'asset-8812', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
-   'HELD', 'PRIVATE');
+  ('00000000-0000-4000-8000-000000008811', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008811', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8811', 1, 'png', 1024, 100, 100),
+  ('00000000-0000-4000-8000-000000008812', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008812', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8812', 1, 'png', 1024, 100, 100);
 
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
 set local role authenticated;

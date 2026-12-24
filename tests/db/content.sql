@@ -438,6 +438,18 @@ insert into private.upload_intents (
   ('00000000-0000-4000-8000-000000000905', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000905', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-thumb-905', 1, 'jpg', 1000, 100, 100),
   ('00000000-0000-4000-8000-000000000906', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000906', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'CLEANED', 'asset-cleaned-906', 1, 'png', 1000, 100, 100);
 
+-- Media publik untuk skenario publish_* yang sudah ada (#88 mewajibkan PUBLIC sebelum terbit)
+update private.upload_intents
+set publication_status = 'PUBLIC',
+    published_public_id = 'uvics/published/' || id::text,
+    published_asset_id = 'pub-' || id::text,
+    published_version = 1
+where id in (
+  '00000000-0000-4000-8000-000000000901',
+  '00000000-0000-4000-8000-000000000902',
+  '00000000-0000-4000-8000-000000000905'
+);
+
 -- admin aktif: membaca draft/arsip, mutasi lewat RPC ter-audit, validasi media, penutupan D21
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
 set local role authenticated;
@@ -1916,22 +1928,14 @@ end$$;
 -- Issue #88: Block publishing content with private/non-PUBLIC media
 -- =====================================================================
 insert into private.upload_intents (
-  id, owner_id, category, kind, format, byte_size, content_type,
-  public_id, asset_id, version, status, issued_at, expires_at,
-  cleanup_status, publication_status
+  id, owner_id, category, kind, public_id, preset, max_bytes,
+  issued_at, expires_at, cleanup_not_before, status, cleanup_status,
+  asset_id, version, format, bytes, width, height
 ) values
-  ('00000000-0000-4000-8000-000000008801', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
-   'uvics/pending/8801', 'asset-8801', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
-   'HELD', 'PRIVATE'),
-  ('00000000-0000-4000-8000-000000008802', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
-   'uvics/pending/8802', 'asset-8802', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
-   'HELD', 'PRIVATE'),
-  ('00000000-0000-4000-8000-000000008803', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'png', 1024, 'image/png',
-   'uvics/pending/8803', 'asset-8803', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
-   'HELD', 'PRIVATE'),
-  ('00000000-0000-4000-8000-000000008804', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'pdf', 2048, 'application/pdf',
-   'uvics/pending/8804', 'asset-8804', 1, 'COMPLETED', statement_timestamp(), statement_timestamp() + interval '10 minutes',
-   'HELD', 'PRIVATE');
+  ('00000000-0000-4000-8000-000000008801', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008801', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8801', 1, 'png', 1024, 100, 100),
+  ('00000000-0000-4000-8000-000000008802', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008802', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8802', 1, 'png', 1024, 100, 100),
+  ('00000000-0000-4000-8000-000000008803', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008803', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8803', 1, 'png', 1024, 100, 100),
+  ('00000000-0000-4000-8000-000000008804', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000008804', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8804', 1, 'pdf', 2048, 0, 0);
 
 -- Helper privat assert_media_is_public tidak boleh bisa dijalankan anon/authenticated/service_role
 do $$
