@@ -1,7 +1,6 @@
--- Issue #88 ([S3-BE-10]): Block publishing content whose public media intent is not PUBLIC.
--- Covers competitions.poster, achievements.cover_image, projects.cover_image,
--- posts.thumbnail, and events.poster (extended per Diyoncrz18's comment after #100 merged).
--- achievement_certificates.certificate_file intentionally stays private (D21/U18).
+-- Issue #88 ([S3-BE-10]): konten PUBLISHED tidak pernah merujuk gambar yang belum PUBLIC.
+-- Satu trigger menjaga publish_*, update_*, dan SQL operator, sehingga badan RPC tidak perlu disalin ulang.
+-- achievement_certificates.certificate_file sengaja tetap privat (D21/U18).
 
 create or replace function private.assert_media_is_public(
   p_ref text,
@@ -43,178 +42,38 @@ end;
 $$;
 revoke all on function private.assert_media_is_public(text, text, uuid) from public, anon, authenticated, service_role;
 
-create or replace function public.publish_competition(p_id uuid)
-returns void language plpgsql security definer set search_path = '' as $$
+-- Argumen trigger: reference_type, kolom gambar, kolom status publikasi.
+create function private.require_public_media() returns trigger
+language plpgsql security definer set search_path = '' as $$
 declare
-  v_row public.competitions;
+  v_new jsonb := to_jsonb(new);
+  v_old jsonb;
 begin
-  if not private.has_active_admin_session() then
-    raise insufficient_privilege;
+  if v_new->>tg_argv[2] <> 'PUBLISHED' then
+    return new;
   end if;
 
-  select * into v_row from public.competitions where id = p_id for update;
-  if not found then
-    raise no_data_found;
+  -- Baris yang sudah terbit dengan gambar yang sama tetap bisa diubah (mis. memperbaiki judul).
+  if tg_op = 'UPDATE' then
+    v_old := to_jsonb(old);
+    if v_old->>tg_argv[2] = 'PUBLISHED' and v_old->>tg_argv[1] is not distinct from v_new->>tg_argv[1] then
+      return new;
+    end if;
   end if;
 
-  if v_row.publication_status = 'PUBLISHED' then
-    return;
-  end if;
-
-  perform private.assert_media_is_public(v_row.poster, 'competition', p_id);
-
-  update public.competitions set publication_status = 'PUBLISHED' where id = p_id;
-
-  perform private.write_audit(
-    auth.uid(),
-    'COMPETITION_PUBLISHED',
-    'competition',
-    p_id,
-    jsonb_build_object('publication_status', v_row.publication_status),
-    jsonb_build_object('publication_status', 'PUBLISHED')
-  );
+  perform private.assert_media_is_public(v_new->>tg_argv[1], tg_argv[0], new.id);
+  return new;
 end;
 $$;
+revoke all on function private.require_public_media() from public, anon, authenticated, service_role;
 
-create or replace function public.publish_achievement(p_id uuid)
-returns void language plpgsql security definer set search_path = '' as $$
-declare
-  v_row public.achievements;
-begin
-  if not private.has_active_admin_session() then
-    raise insufficient_privilege;
-  end if;
-
-  select * into v_row from public.achievements where id = p_id for update;
-  if not found then
-    raise no_data_found;
-  end if;
-
-  if v_row.publication_status = 'PUBLISHED' then
-    return;
-  end if;
-
-  perform private.assert_media_is_public(v_row.cover_image, 'achievement', p_id);
-
-  update public.achievements set publication_status = 'PUBLISHED' where id = p_id;
-
-  perform private.write_audit(
-    auth.uid(),
-    'ACHIEVEMENT_PUBLISHED',
-    'achievement',
-    p_id,
-    jsonb_build_object('publication_status', v_row.publication_status),
-    jsonb_build_object('publication_status', 'PUBLISHED')
-  );
-end;
-$$;
-
-create or replace function public.publish_project(p_id uuid)
-returns void language plpgsql security definer set search_path = '' as $$
-declare
-  v_row public.projects;
-begin
-  if not private.has_active_admin_session() then
-    raise insufficient_privilege;
-  end if;
-
-  select * into v_row from public.projects where id = p_id for update;
-  if not found then
-    raise no_data_found;
-  end if;
-
-  if v_row.publication_status = 'PUBLISHED' then
-    return;
-  end if;
-
-  perform private.assert_media_is_public(v_row.cover_image, 'project', p_id);
-
-  update public.projects set publication_status = 'PUBLISHED' where id = p_id;
-
-  perform private.write_audit(
-    auth.uid(),
-    'PROJECT_PUBLISHED',
-    'project',
-    p_id,
-    jsonb_build_object('publication_status', v_row.publication_status),
-    jsonb_build_object('publication_status', 'PUBLISHED')
-  );
-end;
-$$;
-
-create or replace function public.publish_post(p_id uuid)
-returns jsonb language plpgsql security definer set search_path = '' as $$
-declare
-  previous public.posts;
-  r public.posts;
-begin
-  if not private.has_active_admin_session() then
-    raise insufficient_privilege;
-  end if;
-
-  select * into previous from public.posts where id = p_id for update;
-  if not found then
-    raise no_data_found;
-  end if;
-
-  if previous.status = 'PUBLISHED' then
-    return to_jsonb(previous);
-  end if;
-
-  perform private.assert_media_is_public(previous.thumbnail, 'post', p_id);
-
-  update public.posts
-  set
-    status = 'PUBLISHED',
-    published_at = coalesce(previous.published_at, statement_timestamp())
-  where id = p_id
-  returning * into r;
-
-  perform private.write_audit(
-    auth.uid(),
-    'POST_PUBLISHED',
-    'post',
-    p_id,
-    jsonb_build_object('status', previous.status),
-    jsonb_build_object('status', 'PUBLISHED')
-  );
-
-  return to_jsonb(r);
-end;
-$$;
-
-create or replace function public.publish_event(p_id uuid)
-returns jsonb language plpgsql security definer set search_path = '' as $$
-declare
-  previous public.events;
-  r public.events;
-begin
-  if not private.has_active_admin_session() then
-    raise insufficient_privilege;
-  end if;
-
-  select * into previous from public.events where id = p_id for update;
-  if not found then
-    raise no_data_found;
-  end if;
-
-  if previous.publication_status = 'PUBLISHED' then
-    return to_jsonb(previous);
-  end if;
-
-  perform private.assert_media_is_public(previous.poster, 'event', p_id);
-
-  update public.events set publication_status = 'PUBLISHED' where id = p_id returning * into r;
-
-  perform private.write_audit(
-    auth.uid(),
-    'EVENT_PUBLISHED',
-    'event',
-    p_id,
-    jsonb_build_object('publication_status', previous.publication_status),
-    jsonb_build_object('publication_status', 'PUBLISHED')
-  );
-
-  return to_jsonb(r);
-end;
-$$;
+create trigger competitions_public_media before insert or update on public.competitions
+  for each row execute function private.require_public_media('competition', 'poster', 'publication_status');
+create trigger achievements_public_media before insert or update on public.achievements
+  for each row execute function private.require_public_media('achievement', 'cover_image', 'publication_status');
+create trigger projects_public_media before insert or update on public.projects
+  for each row execute function private.require_public_media('project', 'cover_image', 'publication_status');
+create trigger posts_public_media before insert or update on public.posts
+  for each row execute function private.require_public_media('post', 'thumbnail', 'status');
+create trigger events_public_media before insert or update on public.events
+  for each row execute function private.require_public_media('event', 'poster', 'publication_status');
