@@ -108,12 +108,14 @@ export function CompetitionDetailContent({ competition }: CompetitionDetailConte
           )}
         </div>
 
-        <section aria-labelledby="tentang-kompetisi" className="flex flex-col gap-3">
-          <h2 id="tentang-kompetisi" className="font-heading text-2xl font-bold text-gray-900">
-            Tentang kompetisi
-          </h2>
-          <p className="text-base leading-relaxed text-gray-700 md:text-lg">{description}</p>
-        </section>
+        {description && (
+          <section aria-labelledby="tentang-kompetisi" className="flex flex-col gap-3">
+            <h2 id="tentang-kompetisi" className="font-heading text-2xl font-bold text-gray-900">
+              Tentang kompetisi
+            </h2>
+            <p className="text-base leading-relaxed text-gray-700 md:text-lg">{description}</p>
+          </section>
+        )}
 
         {requirements.length > 0 && (
           <section aria-labelledby="syarat-format" className="flex flex-col gap-4">

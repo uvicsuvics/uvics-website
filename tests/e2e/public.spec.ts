@@ -105,8 +105,8 @@ const PROFILE_PAGES = [
   },
   { path: "/competitions", title: "Kompetisi & Kejuaraan | UVICS UNKLAB" },
   {
-    path: "/competitions/gemastik-xviii-pengembangan-aplikasi",
-    title: "Gemastik XVIII - Divisi Pengembangan Aplikasi | Kompetisi UVICS UNKLAB",
+    path: "/competitions/contoh-hackathon-nasional",
+    title: "Contoh: Hackathon Nasional Mahasiswa | Kompetisi UVICS UNKLAB",
   },
   { path: "/events", title: "Event | UVICS" },
   { path: "/events/contoh-webinar-uvics-vibes", title: "Contoh: Webinar UVICS Vibes | Event UVICS" },
@@ -184,12 +184,33 @@ test("public navigation: /competitions keeps filter state in the URL", async ({ 
   await expect(page.getByRole("heading", { level: 2, name: "Pendaftaran Dibuka" })).toBeVisible();
 });
 
-test("public navigation: unknown competition renders the public not-found page", async ({ page }) => {
-  // Status is a streamed 200 because competitions/loading.tsx exists; noindex marks the not-found.
-  await page.goto("/competitions/tidak-ada");
-  await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
-  await expect(page.getByRole("heading", { level: 1, name: "Halaman tidak ditemukan" })).toBeVisible();
-  await expect(page.locator('a[href="/vision-mission"]').first()).toBeAttached();
+test("public navigation: competition listing opens a published detail from the backend", async ({ page }) => {
+  await page.goto("/competitions");
+  await expect(page.getByRole("link", { name: "Contoh: Draf Kompetisi" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Lihat detail Contoh: Hackathon Nasional Mahasiswa" }).click();
+  await expect(page).toHaveURL(/\/competitions\/contoh-hackathon-nasional$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Contoh: Hackathon Nasional Mahasiswa" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Daftar Sekarang" })).toHaveAttribute(
+    "href",
+    "https://example.com/hackathon-nasional/daftar",
+  );
+  await expect(page.getByRole("heading", { level: 2, name: "Kompetisi terkait" })).toBeVisible();
+
+  // Semua field opsional kosong.
+  await page.goto("/competitions/contoh-kompetisi-tanpa-detail");
+  await expect(page.getByRole("heading", { level: 1, name: "Contoh: Kompetisi Tanpa Detail" })).toBeVisible();
+});
+
+test("public navigation: unknown and draft competitions render the public not-found page", async ({ page }) => {
+  for (const slug of ["tidak-ada", "contoh-draf-kompetisi"]) {
+    // Status is a streamed 200 because competitions/loading.tsx exists; noindex marks the not-found.
+    await page.goto(`/competitions/${slug}`);
+    await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+    await expect(page.getByRole("heading", { level: 1, name: "Halaman tidak ditemukan" })).toBeVisible();
+    await expect(page.locator('a[href="/vision-mission"]').first()).toBeAttached();
+  }
 });
 
 test("public navigation: unknown achievement and project return a real 404", async ({ page }) => {

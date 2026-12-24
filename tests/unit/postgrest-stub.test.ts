@@ -1,5 +1,3 @@
-import type { AddressInfo } from "node:net";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   getPublicAchievementBySlug,
@@ -10,22 +8,17 @@ import {
   listPublicProjects,
 } from "@/lib/backend/content";
 import { tables } from "@/tests/e2e/support/fixtures.mjs";
-import { createStub } from "@/tests/e2e/support/postgrest-stub.mjs";
-import type { Database } from "@/types/database";
+import { startStub } from "@/tests/stub-client";
 
 // Query backend asli dijalankan ke stub: fixture yang tertinggal dari kontrak langsung gagal di sini.
-const stub = createStub();
 let origin: string;
-let client: SupabaseClient<Database>;
+let client: Awaited<ReturnType<typeof startStub>>["client"];
+let close: () => void;
 
 beforeAll(async () => {
-  await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
-  origin = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
-  client = createClient<Database>(origin, "sb_publishable_test");
+  ({ origin, client, close } = await startStub());
 });
-afterAll(() => {
-  stub.close();
-});
+afterAll(() => close());
 
 const isPublished = (row: { publication_status: string }) => row.publication_status === "PUBLISHED";
 const isDraft = (row: { publication_status: string }) => row.publication_status === "DRAFT";

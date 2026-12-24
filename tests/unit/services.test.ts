@@ -10,19 +10,14 @@ import {
   getAchievements,
   getRelatedAchievements,
 } from "@/lib/services/achievementService";
-import { getCompetitionBySlug, getCompetitions } from "@/lib/services/competitionService";
 import { getProjectBySlug, getProjects, getRelatedProjects } from "@/lib/services/projectService";
 import { groupBy, toTeamMembers } from "@/lib/services/shared";
 import { UVICS_ACHIEVEMENT_MEMBERS, UVICS_ACHIEVEMENTS } from "@/data/mock/achievements";
-import { UVICS_COMPETITIONS } from "@/data/mock/competitions";
 import { UVICS_PROJECTS } from "@/data/mock/projects";
 import type { AchievementMember } from "@/types/portfolio";
 
 describe("frontend services (mock source)", () => {
-  it("returns every item by default as a copy callers cannot mutate into the source", async () => {
-    const competitions = await getCompetitions();
-    expect(competitions.items).toEqual(UVICS_COMPETITIONS.slice(0, competitions.items.length));
-    expect(competitions.items).not.toBe(UVICS_COMPETITIONS);
+  it("returns every item by default", async () => {
     expect(await getProjects()).toHaveLength(UVICS_PROJECTS.length);
     expect(await getAchievements()).toHaveLength(UVICS_ACHIEVEMENTS.length);
   });
@@ -33,13 +28,10 @@ describe("frontend services (mock source)", () => {
   });
 
   it("finds a published item by slug and returns null for an unknown slug", async () => {
-    const [competition] = UVICS_COMPETITIONS;
     const [project] = UVICS_PROJECTS;
     const [achievement] = UVICS_ACHIEVEMENTS;
-    expect(await getCompetitionBySlug(competition.slug)).toEqual(competition);
     expect((await getProjectBySlug(project.slug))?.project).toEqual(project);
     expect((await getAchievementBySlug(achievement.slug))?.achievement).toEqual(achievement);
-    expect(await getCompetitionBySlug("tidak-ada")).toBeNull();
   });
 
   it("resolves every slug the homepage renders to a detail page", async () => {
