@@ -39,7 +39,7 @@ export function ProjectsExplorer({ result, filters, options }: ProjectsExplorerP
         <h2 id="all-projects-heading" className="font-heading text-2xl font-bold text-gray-900">
           Semua Project
         </h2>
-        <p className="text-sm text-gray-500">Telusuri karya UVICS berdasarkan tahun atau status.</p>
+        <p className="text-sm text-gray-500">Telusuri karya UVICS dengan filter di bawah.</p>
       </div>
 
       <PortfolioFilter

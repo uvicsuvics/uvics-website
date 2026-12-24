@@ -113,7 +113,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
               <h2 id="overview-heading" className="font-heading text-xl font-bold text-gray-900 sm:text-2xl">
                 Ikhtisar
               </h2>
-              <p className="leading-relaxed text-gray-700">{description}</p>
+              <p className="leading-relaxed whitespace-pre-line text-gray-700">{description}</p>
             </section>
           ) : null}
 

@@ -104,6 +104,8 @@ describe("halaman /projects/[slug]", () => {
     const html = await renderDetail("contoh-portal-kegiatan");
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain("Ikhtisar");
+    // Baris baru dari admin tetap terlihat sebagai paragraf terpisah.
+    expect(html).toMatch(/<p class="[^"]*whitespace-pre-line[^"]*">Contoh aplikasi web/);
     expect(html).toContain("Anggota UVICS");
     expect(html).toContain('href="https://example.com/portal" target="_blank" rel="noopener noreferrer"');
     expect(html).toContain('href="/achievements/contoh-juara-hackathon"');

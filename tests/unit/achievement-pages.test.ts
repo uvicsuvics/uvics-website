@@ -135,6 +135,8 @@ describe("halaman /achievements/[slug]", () => {
       expect(html).toContain(text);
     }
     expect(html).toContain("Tentang Prestasi");
+    // Baris baru dari admin tetap terlihat sebagai paragraf terpisah.
+    expect(html).toMatch(/<p class="[^"]*whitespace-pre-line[^"]*">Contoh prestasi tim/);
     expect(html).toContain("Anggota UVICS");
     expect(html).toContain('href="/projects/contoh-portal-kegiatan"');
     expect(html).toContain("Prestasi Lainnya");

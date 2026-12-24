@@ -113,7 +113,7 @@ export default async function AchievementDetailPage({ params }: AchievementDetai
               <h2 id="description-heading" className="font-heading text-xl font-bold text-gray-900 sm:text-2xl">
                 Tentang Prestasi
               </h2>
-              <p className="leading-relaxed text-gray-700 sm:text-lg">{description}</p>
+              <p className="leading-relaxed whitespace-pre-line text-gray-700 sm:text-lg">{description}</p>
             </section>
           ) : null}
 

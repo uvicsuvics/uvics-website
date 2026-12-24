@@ -113,7 +113,7 @@ export function CompetitionDetailContent({ competition }: CompetitionDetailConte
             <h2 id="tentang-kompetisi" className="font-heading text-2xl font-bold text-gray-900">
               Tentang kompetisi
             </h2>
-            <p className="text-base leading-relaxed text-gray-700 md:text-lg">{description}</p>
+            <p className="text-base leading-relaxed whitespace-pre-line text-gray-700 md:text-lg">{description}</p>
           </section>
         )}
 

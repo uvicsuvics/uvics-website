@@ -143,6 +143,8 @@ describe("halaman detail kompetisi", () => {
     const detail = (description: string) =>
       renderToStaticMarkup(createElement(CompetitionDetailContent, { competition: { ...NULLABLE, description } }));
     expect(detail("Isi deskripsi")).toContain("Tentang kompetisi");
+    // Baris baru dari admin tetap terlihat sebagai paragraf terpisah.
+    expect(detail("Satu\n\nDua")).toMatch(/<p class="[^"]*whitespace-pre-line[^"]*">Satu\n\nDua</);
     expect(detail("")).not.toContain("Tentang kompetisi");
   });
 

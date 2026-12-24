@@ -40,7 +40,7 @@ export function AchievementsExplorer({ result, filters, options }: AchievementsE
         <h2 id="all-achievements-heading" className="font-heading text-2xl font-bold text-gray-900">
           Semua Prestasi
         </h2>
-        <p className="text-sm text-gray-500">Telusuri berdasarkan tahun, level kompetisi, atau ranking.</p>
+        <p className="text-sm text-gray-500">Telusuri prestasi UVICS dengan filter di bawah.</p>
       </div>
 
       <PortfolioFilter

@@ -7,6 +7,7 @@ import { PortfolioFilter } from '@/components/portfolio/PortfolioFilter';
 import { ProjectCard } from '@/components/portfolio/ProjectCard';
 import { TeamMemberList } from '@/components/portfolio/TeamMemberList';
 import { getRankTier } from '@/components/portfolio/portfolioLabels';
+import { AchievementsSection } from '@/components/sections/AchievementsSection';
 import { ProjectsSection } from '@/components/sections/ProjectsSection';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -21,6 +22,13 @@ vi.mock('next/navigation', async (importOriginal) => ({
 }));
 
 const noop = () => undefined;
+
+const PHOTO = '/images/img/foto-1.webp';
+/** Latar dan ikon pengganti foto, sama dengan ProjectCard dan AchievementCard. */
+const placeholder = (icon: string) =>
+  new RegExp(`<div class="[^"]*bg-primary-50"><svg[^>]*lucide-${icon} w-12 h-12 text-primary-200"[^>]*aria-hidden="true"`);
+/** Lapisan gelap yang hanya masuk akal di atas foto. */
+const PHOTO_OVERLAY = 'from-gray-950/60';
 
 const ACHIEVEMENT: Achievement = {
   id: 'a1', slug: 'contoh-juara-1', title: 'Contoh: Juara 1', competitionName: 'Lomba Contoh', organizer: null,
@@ -122,6 +130,61 @@ describe('ProjectsSection', () => {
     const project = { ...PROJECT, projectUrl: 'https://demo.example.com/app' };
     const html = renderToStaticMarkup(createElement(ProjectsSection, { projects: [toRelations(project)] }));
     expect(html).toContain('<a href="https://demo.example.com/app" target="_blank" rel="noopener noreferrer"');
+  });
+});
+
+describe('cover di section beranda', () => {
+  const projectSection = (coverImage: string | null) =>
+    renderToStaticMarkup(createElement(ProjectsSection, { projects: [{ project: { ...PROJECT, coverImage }, members: [] }] }));
+  const achievementSection = (coverImage: string | null, names: (string | null)[] = ['Dave', 'Sarah']) =>
+    renderToStaticMarkup(
+      createElement(AchievementsSection, {
+        achievements: [
+          {
+            achievement: { ...ACHIEVEMENT, coverImage },
+            members: names.map((name, index) => ({ id: String(index), name, role: null })),
+            project: null,
+          },
+        ],
+      }),
+    );
+
+  it('project tanpa cover memakai placeholder berikon tanpa lapisan gelap; periode dan status tetap ada', () => {
+    const html = projectSection(null);
+    expect(html).toMatch(placeholder('folder-git-?2'));
+    expect(html).not.toContain(PHOTO_OVERLAY);
+    expect(html).not.toContain('<img');
+    expect(html).toContain('Agu 2025');
+    expect(html).toContain('Selesai');
+  });
+
+  it('prestasi tanpa cover memakai placeholder berikon; tim dan tahun tidak diulang di thumbnail', () => {
+    const html = achievementSection(null);
+    expect(html).toMatch(placeholder('trophy'));
+    expect(html).not.toContain(PHOTO_OVERLAY);
+    expect(html.match(/Dave, Sarah/g)).toHaveLength(1);
+    expect(html).not.toContain('>2026</span>');
+  });
+
+  it('dengan cover, foto, lapisan gelap, dan teks di atasnya tetap tampil tanpa placeholder', () => {
+    const project = projectSection(PHOTO);
+    expect(project).toContain('<img');
+    expect(project).toContain(PHOTO_OVERLAY);
+    expect(project).not.toMatch(placeholder('folder-git-?2'));
+
+    const achievement = achievementSection(PHOTO);
+    expect(achievement).toContain('<img');
+    expect(achievement).toContain(PHOTO_OVERLAY);
+    expect(achievement.match(/Dave, Sarah/g)).toHaveLength(2);
+    expect(achievement).toContain('>2026</span>');
+    expect(achievement).not.toMatch(placeholder('trophy'));
+  });
+
+  it('prestasi tanpa tim tidak menampilkan ikon anggota; tautan rincian tetap di kanan', () => {
+    expect(achievementSection(null)).toContain('lucide-users');
+    const html = achievementSection(null, []);
+    expect(html).not.toContain('lucide-users');
+    expect(html).toMatch(/<a class="[^"]*\bml-auto\b[^"]*" href="\/achievements\/contoh-juara-1"/);
   });
 });
 
