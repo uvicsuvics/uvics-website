@@ -14,13 +14,13 @@ interface ProjectCardProps {
 }
 
 /**
- * Kartu project: cover, status, judul, ringkasan, dan tahun.
+ * Kartu project: cover, status, kategori, judul, ringkasan, dan tahun.
  * Seluruh kartu dapat diklik lewat tautan pada judul menuju /projects/{slug}.
  * @param project - Data project
  * @param className - CSS class tambahan (opsional)
  */
 export function ProjectCard({ project, className }: ProjectCardProps) {
-  const { slug, title, summary, coverImage, status, startDate, endDate } = project;
+  const { slug, title, summary, category, coverImage, status, startDate, endDate } = project;
   const { badgeClassName } = PROJECT_STATUS_CONFIG[status];
   const statusLabel = PROJECT_STATUS_LABELS[status];
   const referenceDate = startDate ?? endDate;
@@ -53,6 +53,8 @@ export function ProjectCard({ project, className }: ProjectCardProps) {
       </div>
 
       <div className="flex flex-col flex-1 gap-3 p-5">
+        {category ? <p className="text-xs font-semibold text-primary">{category}</p> : null}
+
         <h3 className="font-heading sm:text-lg font-bold leading-snug text-gray-900 line-clamp-2 transition-colors group-hover:text-primary">
           <Link
             href={`/projects/${slug}`}

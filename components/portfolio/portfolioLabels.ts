@@ -5,6 +5,11 @@ export interface PortfolioOption {
   label: string;
 }
 
+/** Opsi filter untuk nilai dari data yang labelnya sama dengan nilainya, mis. tahun dan kategori. */
+export function toValueOptions(values: readonly string[]): PortfolioOption[] {
+  return values.map((value) => ({ value, label: value }));
+}
+
 export const PROJECT_STATUS_CONFIG: Record<ProjectStatus, { badgeClassName: string }> = {
   PLANNED: { badgeClassName: 'bg-accent/10 text-accent' },
   ONGOING: { badgeClassName: 'bg-warning/10 text-warning' },

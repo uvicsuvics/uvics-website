@@ -1,9 +1,10 @@
 import { cache } from "react";
-import { UVICS_COMPETITIONS } from "@/data/mock/competitions";
-import { normalizeSearch } from "@/lib/backend/content";
+import { getPublicCompetitionBySlug, listPublicCompetitions, normalizeSearch } from "@/lib/backend/content";
 import { todayInWita } from "@/lib/format/date";
-import { DEFAULT_PAGE_SIZE, paginate, type Paginated } from "@/lib/services/query";
-import { findBySlug } from "@/lib/services/shared";
+import { toCompetition } from "@/lib/services/contentMappers";
+import { orNull, type Paginated } from "@/lib/services/query";
+import { uniqueSorted } from "@/lib/services/shared";
+import { serverClient } from "@/lib/supabase/server";
 import {
   COMPETITION_STATUS_ORDER,
   type Competition,
@@ -13,9 +14,6 @@ import {
   type CompetitionQuery,
   type CompetitionStatus,
 } from "@/types/competition";
-
-// Sumber data sementara: mock. Saat backend siap, isi fungsi diganti query Supabase
-// (ARCHITECTURE §4.1); signature tetap sehingga pemanggil tidak berubah.
 
 function matchesSearch(competition: Competition, term: string | undefined): boolean {
   const search = term ? normalizeSearch(term).toLowerCase() : "";
@@ -27,44 +25,46 @@ function matchesSearch(competition: Competition, term: string | undefined): bool
 }
 
 /**
- * Daftar kompetisi dengan filter dan pagination sesuai kontrak backend.
+ * Daftar kompetisi terbit, terbaru lebih dulu; filter dan pagination dijalankan backend.
  * @throws AppError NOT_FOUND bila `page` melewati total halaman.
  */
 export async function getCompetitions(query: CompetitionQuery = {}): Promise<Paginated<Competition>> {
-  const items = UVICS_COMPETITIONS.filter(
-    (c) =>
-      matchesSearch(c, query.search) &&
-      (query.status === undefined || c.status === query.status) &&
-      (query.featured === undefined || c.featured === query.featured),
-  );
-  return paginate(items, query.page ?? 1, query.page_size ?? DEFAULT_PAGE_SIZE);
+  const { items, pagination } = await listPublicCompetitions(await serverClient(), {
+    ...query,
+    // Backend membaca nilai berbentuk GET; boolean ditolak `z.stringbool()`.
+    featured: query.featured?.toString(),
+  });
+  return { items: items.map(toCompetition), pagination };
 }
 
 /** Dibungkus `cache` supaya `generateMetadata` dan page berbagi satu hasil per request. */
-export const getCompetitionBySlug = cache(
-  async (slug: string): Promise<Competition | null> => findBySlug(UVICS_COMPETITIONS, slug),
-);
+export const getCompetitionBySlug = cache(async (slug: string): Promise<Competition | null> => {
+  const row = await orNull(getPublicCompetitionBySlug(await serverClient(), slug));
+  return row && toCompetition(row);
+});
 
-/** Kompetisi dengan kategori atau level sama, tanpa dirinya sendiri. */
-export async function getRelatedCompetitions(slug: string, limit = 3): Promise<Competition[]> {
-  const current = findBySlug(UVICS_COMPETITIONS, slug);
-  if (!current) return [];
-  return UVICS_COMPETITIONS.filter(
-    (c) =>
-      c.id !== current.id &&
-      ((current.category !== null && c.category === current.category) ||
-        (current.level !== null && c.level === current.level)),
-  ).slice(0, limit);
-}
-
-// shortcut: halaman kompetisi mengambil semua kompetisi publik sekaligus (maks 100, batas page_size
-// backend) lalu mengelompokkan di sini. Bila data melewati 100, ganti dengan query per status dan
-// urutan tanggal di backend.
+// shortcut: papan, kategori, dan kompetisi terkait membaca semua kompetisi publik sekaligus (maks 100,
+// batas page_size backend) lalu mengolahnya di sini. Bila data melewati 100, ganti dengan query per
+// status dan urutan tanggal di backend.
 const BOARD_LIMIT = 100;
 
 const listAllCompetitions = cache(
   async (): Promise<Competition[]> => (await getCompetitions({ page_size: BOARD_LIMIT })).items,
 );
+
+/** Kompetisi dengan kategori atau level sama, tanpa dirinya sendiri. */
+export async function getRelatedCompetitions(slug: string, limit = 3): Promise<Competition[]> {
+  const current = await getCompetitionBySlug(slug);
+  if (!current) return [];
+  return (await listAllCompetitions())
+    .filter(
+      (c) =>
+        c.id !== current.id &&
+        ((current.category !== null && c.category === current.category) ||
+          (current.level !== null && c.level === current.level)),
+    )
+    .slice(0, limit);
+}
 
 const ARCHIVED: readonly CompetitionStatus[] = ["CLOSED", "FINISHED"];
 
@@ -127,6 +127,5 @@ export async function getCompetitionBoard(
 
 /** Kategori unik dari semua kompetisi publik, terurut alfabet, untuk pilihan filter. */
 export async function getCompetitionCategories(): Promise<string[]> {
-  const categories = (await listAllCompetitions()).flatMap((c) => (c.category ? [c.category] : []));
-  return [...new Set(categories)].sort((a, b) => a.localeCompare(b));
+  return uniqueSorted((await listAllCompetitions()).map(({ category }) => category));
 }

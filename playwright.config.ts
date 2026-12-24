@@ -6,13 +6,22 @@ export default defineConfig({
   timeout: 45000,
   retries: 0,
   reporter: "list",
+  // CI: data konten publik dari stub di alamat NEXT_PUBLIC_SUPABASE_URL workflow, bukan Supabase.
   webServer: process.env.CI
-    ? {
-        command: "npm run start",
-        url: "http://localhost:3000",
-        reuseExistingServer: false,
-        timeout: 60000,
-      }
+    ? [
+        {
+          command: "node tests/e2e/support/postgrest-stub.mjs",
+          url: "http://127.0.0.1:54321/rest/v1/competitions",
+          reuseExistingServer: false,
+          timeout: 10000,
+        },
+        {
+          command: "npm run start",
+          url: "http://localhost:3000",
+          reuseExistingServer: false,
+          timeout: 60000,
+        },
+      ]
     : undefined,
   use: {
     baseURL: process.env.TEST_APP_URL || "http://localhost:3000",

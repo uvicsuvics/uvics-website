@@ -7,6 +7,7 @@ import { motion } from "motion/react";
 import {
   ExternalLink,
   ArrowRight,
+  FolderGit2,
 } from "lucide-react";
 import { IconBrandGithub } from "@tabler/icons-react";
 import { formatPeriod } from "@/lib/format/date";
@@ -84,15 +85,21 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                 }`}
               >
                 {project.coverImage ? (
-                  <Image
-                    src={project.coverImage}
-                    alt={project.title}
-                    fill
-                    className="object-cover group-hover:scale-105 transition-transform duration-700"
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                  />
-                ) : null}
-                <div className="absolute inset-0 bg-gradient-to-t from-gray-950/60 via-transparent to-transparent" />
+                  <>
+                    <Image
+                      src={project.coverImage}
+                      alt={project.title}
+                      fill
+                      className="object-cover group-hover:scale-105 transition-transform duration-700"
+                      sizes="(max-width: 1024px) 100vw, 50vw"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-gray-950/60 via-transparent to-transparent" />
+                  </>
+                ) : (
+                  <div className="flex items-center justify-center w-full h-full bg-primary-50">
+                    <FolderGit2 className="w-12 h-12 text-primary-200" aria-hidden="true" />
+                  </div>
+                )}
 
                 <div className="absolute top-4 left-4">
                   <span className="text-xs font-semibold px-3 py-1 rounded-full bg-white/95 text-gray-900 shadow-xs">

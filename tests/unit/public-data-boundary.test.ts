@@ -96,6 +96,13 @@ describe("batas data publik", () => {
     expect(uiFiles.filter((path) => read(path).includes("@/types/database"))).toEqual([]);
   });
 
+  it("service yang sudah membaca backend tidak kembali memakai mock", () => {
+    for (const domain of ["competition", "achievement", "project"]) {
+      expect(findMockImports(read(`lib/services/${domain}Service.ts`))).toEqual([]);
+      expect(existsSync(`data/mock/${domain}s.ts`)).toBe(false);
+    }
+  });
+
   it("folder mock lama sudah dihapus", () => {
     expect(existsSync("lib/mock-data")).toBe(false);
   });

@@ -192,16 +192,18 @@ export function AchievementsSection({ achievements }: AchievementsSectionProps) 
 
                   {/* Info Delegasi & Aksi */}
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-gray-100">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-gray-400" />
-                      <span className="text-xs text-gray-600">
-                        {item.memberNames}
-                      </span>
-                    </div>
+                    {item.memberNames ? (
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-gray-400" />
+                        <span className="text-xs text-gray-600">
+                          {item.memberNames}
+                        </span>
+                      </div>
+                    ) : null}
 
                     <Link
                       href={`/achievements/${item.slug}`}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:text-primary-700 group-hover:translate-x-1 transition-all"
+                      className="inline-flex items-center gap-1.5 ml-auto text-xs font-bold text-primary hover:text-primary-700 group-hover:translate-x-1 transition-all"
                     >
                       <span>Lihat Rincian Arsip</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -212,21 +214,27 @@ export function AchievementsSection({ achievements }: AchievementsSectionProps) 
                 {/* Thumbnail Dokumentasi Visual (4 Kolom) */}
                 <div className="lg:col-span-4 relative h-48 sm:h-52 w-full rounded-xl overflow-hidden bg-gray-100 border border-gray-200">
                   {item.coverImage ? (
-                    <Image
-                      src={item.coverImage}
-                      alt={item.title}
-                      fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                      sizes="(max-width: 1024px) 100vw, 30vw"
-                    />
-                  ) : null}
-                  <div className="absolute inset-0 bg-gradient-to-t from-gray-950/60 via-transparent to-transparent" />
-                  <div className="absolute bottom-3 left-3 right-3 text-white text-xs font-semibold flex items-center justify-between">
-                    <span className="truncate">{item.memberNames}</span>
-                    <span className="font-bold text-secondary text-xs">
-                      {item.year}
-                    </span>
-                  </div>
+                    <>
+                      <Image
+                        src={item.coverImage}
+                        alt={item.title}
+                        fill
+                        className="object-cover group-hover:scale-105 transition-transform duration-500"
+                        sizes="(max-width: 1024px) 100vw, 30vw"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-gray-950/60 via-transparent to-transparent" />
+                      <div className="absolute bottom-3 left-3 right-3 text-white text-xs font-semibold flex items-center justify-between">
+                        <span className="truncate">{item.memberNames}</span>
+                        <span className="font-bold text-secondary text-xs">
+                          {item.year}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex items-center justify-center w-full h-full bg-primary-50">
+                      <Trophy className="w-12 h-12 text-primary-200" aria-hidden="true" />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
