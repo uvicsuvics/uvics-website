@@ -15,7 +15,7 @@ import {
   projectSchema,
   projectStatusSchema,
 } from "./content";
-import { AppError, databaseError } from "./errors";
+import { AppError, databaseError, DB_ERROR_HINT } from "./errors";
 import { calendarDateSchema, datetimeSchema } from "./validation";
 
 type Client = SupabaseClient<Database>;
@@ -279,12 +279,13 @@ function contentWriteError(
     throw new AppError("CONFLICT", { fieldErrors: { slug: ["Slug sudah dipakai."] } });
   }
   // Tanpa pencocokan teks error.message/details (#121): petakan 22023 ke field media yang dikirim.
-  if (error.code === "22023" && mediaFields.length > 0) {
+  if (error.code === "22023" && error.hint !== DB_ERROR_HINT.MEDIA_NOT_PUBLIC && mediaFields.length > 0) {
     const fieldErrors: Record<string, string[]> = {};
     for (const field of mediaFields) fieldErrors[field] = [MEDIA_INVALID_MESSAGE];
     throw new AppError("VALIDATION_ERROR", { fieldErrors });
   }
-  databaseError(error);
+  // Sertifikat selalu privat (D21), jadi gate #88 hanya bisa menolak field gambarnya.
+  databaseError(error, mediaFields.find((field) => field !== "certificate_file"));
 }
 
 /**
@@ -473,7 +474,7 @@ export async function publishCompetition(
   assertId(id);
 
   const { error } = await client.rpc("publish_competition", { p_id: id });
-  if (error) databaseError(error);
+  if (error) databaseError(error, "poster");
   return getAdminCompetition(client, id);
 }
 
@@ -540,7 +541,7 @@ export async function publishAchievement(
   assertId(id);
 
   const { error } = await client.rpc("publish_achievement", { p_id: id });
-  if (error) databaseError(error);
+  if (error) databaseError(error, "cover_image");
   return getAdminAchievement(client, id);
 }
 
@@ -599,7 +600,7 @@ export async function publishProject(
   assertId(id);
 
   const { error } = await client.rpc("publish_project", { p_id: id });
-  if (error) databaseError(error);
+  if (error) databaseError(error, "cover_image");
   return getAdminProject(client, id);
 }
 

@@ -1,4 +1,5 @@
 import type { listPublicAchievements, listPublicCompetitions, listPublicProjects } from "@/lib/backend/content";
+import { publishedImageUrl } from "@/lib/media/published-image";
 import type { Competition } from "@/types/competition";
 import type { AchievementWithRelations, PortfolioTeamMember, ProjectWithRelations } from "@/types/portfolio";
 
@@ -10,10 +11,6 @@ type RowOf<List extends (...args: never[]) => Promise<{ items: unknown[] }>> = A
 type CompetitionRow = RowOf<typeof listPublicCompetitions>;
 type AchievementRow = RowOf<typeof listPublicAchievements>;
 type ProjectRow = RowOf<typeof listPublicProjects>;
-
-// shortcut: `poster` dan `cover_image` berisi UUID upload intent, bukan URL, sehingga next/image akan
-// melempar galat. Selalu null (ikon pengganti tampil) sampai #88 menyediakan URL media publik.
-const PENDING_MEDIA = null;
 
 /** Anggota tim tanpa id baris (tidak ada di proyeksi publik): diurutkan nama lalu peran, tanpa nama di akhir. */
 function toMembers(
@@ -44,7 +41,7 @@ export function toCompetition(row: CompetitionRow): Competition {
     competitionDate: row.competition_date,
     registrationUrl: row.registration_url,
     guidebookUrl: row.guidebook_url,
-    poster: PENDING_MEDIA,
+    poster: publishedImageUrl(row.poster),
     teamSize: row.team_size,
     eligibility: row.eligibility,
     status: row.status,
@@ -64,7 +61,7 @@ export function toAchievement(row: AchievementRow): AchievementWithRelations {
       ranking: row.ranking,
       achievementDate: row.achievement_date,
       description: row.description,
-      coverImage: PENDING_MEDIA,
+      coverImage: publishedImageUrl(row.cover_image),
       category: row.category,
       featured: row.featured,
     },
@@ -82,7 +79,7 @@ export function toProject(row: ProjectRow): ProjectWithRelations {
       summary: row.summary,
       description: row.description,
       category: row.category,
-      coverImage: PENDING_MEDIA,
+      coverImage: publishedImageUrl(row.cover_image),
       projectUrl: row.project_url,
       repositoryUrl: row.repository_url,
       startDate: row.start_date,

@@ -131,9 +131,9 @@ export async function getPublicPostBySlug(client: Client, slug: string): Promise
   return toNewsArticle(data);
 }
 
-function writeError(error: { code?: string }): never {
+function writeError(error: { code?: string; hint?: string | null }): never {
   if (error.code === "23505") throw new AppError("CONFLICT", { fieldErrors: { slug: ["Slug sudah dipakai."] } });
-  databaseError(error);
+  databaseError(error, "thumbnail");
 }
 
 /** Daftar berita untuk dashboard admin (D43, maksimal 100 baris). */
@@ -210,7 +210,7 @@ export async function publishPost(client: Client, id: string): Promise<AdminPost
   if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND");
 
   const { data, error } = await client.rpc("publish_post", { p_id: id });
-  if (error) databaseError(error);
+  if (error) databaseError(error, "thumbnail");
 
   const result = adminPostDto.safeParse(data);
   if (!result.success) throw new AppError("SERVICE_UNAVAILABLE");

@@ -438,6 +438,18 @@ insert into private.upload_intents (
   ('00000000-0000-4000-8000-000000000905', '00000000-0000-4000-8000-000000000001', 'thumbnail', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000905', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-thumb-905', 1, 'jpg', 1000, 100, 100),
   ('00000000-0000-4000-8000-000000000906', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000000906', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'CLEANED', 'asset-cleaned-906', 1, 'png', 1000, 100, 100);
 
+-- Media publik untuk skenario publish_* yang sudah ada (#88 mewajibkan PUBLIC sebelum terbit)
+update private.upload_intents
+set publication_status = 'PUBLIC',
+    published_public_id = 'uvics/published/' || id::text,
+    published_asset_id = 'pub-' || id::text,
+    published_version = 1
+where id in (
+  '00000000-0000-4000-8000-000000000901',
+  '00000000-0000-4000-8000-000000000902',
+  '00000000-0000-4000-8000-000000000905'
+);
+
 -- admin aktif: membaca draft/arsip, mutasi lewat RPC ter-audit, validasi media, penutupan D21
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
 set local role authenticated;
@@ -1912,5 +1924,274 @@ begin
   end if;
 end$$;
 
-rollback;
+-- =====================================================================
+-- Issue #88: Block publishing content with private/non-PUBLIC media
+-- =====================================================================
+insert into private.upload_intents (
+  id, owner_id, category, kind, public_id, preset, max_bytes,
+  issued_at, expires_at, cleanup_not_before, status, cleanup_status,
+  asset_id, version, format, bytes, width, height
+) values
+  ('00000000-0000-4000-8000-000000008801', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008801', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8801', 1, 'png', 1024, 100, 100),
+  ('00000000-0000-4000-8000-000000008802', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008802', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8802', 1, 'png', 1024, 100, 100),
+  ('00000000-0000-4000-8000-000000008803', '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/00000000-0000-4000-8000-000000008803', 'uvics_image_5mb_v1', 5242880, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8803', 1, 'png', 1024, 100, 100),
+  ('00000000-0000-4000-8000-000000008804', '00000000-0000-4000-8000-000000000001', 'certificate', 'pdf', 'uvics/pending/00000000-0000-4000-8000-000000008804', 'uvics_pdf_10mb_v1', 10485760, statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD', 'asset-8804', 1, 'pdf', 2048, 0, 0);
 
+-- Helper privat assert_media_is_public tidak boleh bisa dijalankan anon/authenticated/service_role
+do $$
+declare
+  r text;
+begin
+  foreach r in array array['anon', 'authenticated', 'service_role'] loop
+    if has_function_privilege(r, 'private.assert_media_is_public(text,text,uuid)', 'execute') then
+      raise exception '% should not execute private.assert_media_is_public', r;
+    end if;
+  end loop;
+end$$;
+
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-4000-8000-000000000001'::uuid, 'session_id', '00000000-0000-4000-8000-000000000011'::uuid)::text, true);
+set local role authenticated;
+do $$
+declare
+  v_comp_id uuid;
+  v_ach_id uuid;
+  v_proj_id uuid;
+  v_hint text;
+begin
+  v_comp_id := (public.create_competition(jsonb_build_object(
+    'title', 'Gate Lomba #88', 'slug', 'gate-lomba-88', 'organizer', 'UVICS',
+    'poster', '00000000-0000-4000-8000-000000008801'
+  ))->>'id')::uuid;
+  v_ach_id := (public.create_achievement(jsonb_build_object(
+    'title', 'Gate Prestasi #88', 'slug', 'gate-prestasi-88', 'competition_name', 'Hack',
+    'ranking', 'Juara 1', 'achievement_date', '2026-12-01',
+    'cover_image', '00000000-0000-4000-8000-000000008802',
+    'certificate_file', '00000000-0000-4000-8000-000000008804'
+  ))->>'id')::uuid;
+  v_proj_id := (public.create_project(jsonb_build_object(
+    'title', 'Gate Project #88', 'slug', 'gate-project-88', 'summary', 'Ringkasan',
+    'cover_image', '00000000-0000-4000-8000-000000008803'
+  ))->>'id')::uuid;
+
+  perform set_config('uvics.g88_comp', v_comp_id::text, true);
+  perform set_config('uvics.g88_ach', v_ach_id::text, true);
+  perform set_config('uvics.g88_proj', v_proj_id::text, true);
+
+  -- Harus ditolak 22023 + hint media_not_public selama intent masih PRIVATE
+  begin
+    perform public.publish_competition(v_comp_id);
+    raise exception 'publish_competition should reject private poster';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+
+  begin
+    perform public.publish_achievement(v_ach_id);
+    raise exception 'publish_achievement should reject private cover_image';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+
+  begin
+    perform public.publish_project(v_proj_id);
+    raise exception 'publish_project should reject private cover_image';
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then raise exception 'wrong hint: %', v_hint; end if;
+  end;
+end$$;
+reset role;
+
+-- Tandai ketiga intent media publik menjadi PUBLIC (certificate 8804 tetap PRIVATE!)
+update private.upload_intents
+set publication_status = 'PUBLIC',
+    published_public_id = 'uvics/published/' || id::text,
+    published_asset_id = 'pub-' || id::text,
+    published_version = 1
+where id in (
+  '00000000-0000-4000-8000-000000008801',
+  '00000000-0000-4000-8000-000000008802',
+  '00000000-0000-4000-8000-000000008803'
+);
+
+-- Setelah media publik menjadi PUBLIC, admin aktif dapat menerbitkan ketiga konten
+-- (certificate_file tetap PRIVATE dan tidak menghalangi publish_achievement)
+set local role authenticated;
+select public.publish_competition(current_setting('uvics.g88_comp')::uuid);
+select public.publish_achievement(current_setting('uvics.g88_ach')::uuid);
+select public.publish_project(current_setting('uvics.g88_proj')::uuid);
+reset role;
+
+do $$
+begin
+  if (select publication_status from public.competitions where id = current_setting('uvics.g88_comp')::uuid) <> 'PUBLISHED'
+     or (select publication_status from public.achievements where id = current_setting('uvics.g88_ach')::uuid) <> 'PUBLISHED'
+     or (select publication_status from public.projects where id = current_setting('uvics.g88_proj')::uuid) <> 'PUBLISHED'
+     or (select publication_status from private.upload_intents where id = '00000000-0000-4000-8000-000000008804') <> 'PRIVATE' then
+    raise exception '#88 publish after PUBLIC media failed';
+  end if;
+end$$;
+
+-- anon tidak boleh membaca draft dan tidak bisa memanggil publish_*
+set local role anon;
+select set_config('request.jwt.claims', '{}', true);
+do $$
+begin
+  begin
+    perform public.publish_competition(current_setting('uvics.g88_comp')::uuid);
+    raise exception 'anon should not execute publish_competition';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.publish_achievement(current_setting('uvics.g88_ach')::uuid);
+    raise exception 'anon should not execute publish_achievement';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.publish_project(current_setting('uvics.g88_proj')::uuid);
+    raise exception 'anon should not execute publish_project';
+  exception when insufficient_privilege then null;
+  end;
+end$$;
+reset role;
+
+-- #88: gate yang sama berlaku pada konten yang sudah terbit (update_*), bukan hanya publish_*.
+insert into private.upload_intents (
+  id, owner_id, category, kind, public_id, preset, max_bytes,
+  issued_at, expires_at, cleanup_not_before, status, cleanup_status,
+  asset_id, version, format, bytes, width, height
+)
+select
+  id::uuid, '00000000-0000-4000-8000-000000000001', 'poster', 'image', 'uvics/pending/' || id, 'uvics_image_5mb_v1', 5242880,
+  statement_timestamp(), statement_timestamp() + interval '1 hour', statement_timestamp() + interval '65 minutes', 'COMPLETED', 'HELD',
+  'asset-' || id, 1, 'png', 1024, 100, 100
+from unnest(array[
+  '00000000-0000-4000-8000-000000008805',
+  '00000000-0000-4000-8000-000000008806',
+  '00000000-0000-4000-8000-000000008807',
+  '00000000-0000-4000-8000-000000008808'
+]) as id;
+
+-- Blok exception membatalkan seluruh efek RPC yang ditolak, sama seperti transaksi RPC di hosted.
+create function pg_temp.g88_expect_rejected(p_sql text, p_id uuid, p_changes jsonb default null)
+returns void language plpgsql as $$
+declare
+  v_hint text;
+begin
+  begin
+    execute p_sql using p_id, p_changes;
+  exception when invalid_parameter_value then
+    get stacked diagnostics v_hint = pg_exception_hint;
+    if v_hint is distinct from 'media_not_public' then
+      raise exception '%: wrong hint %', p_sql, v_hint;
+    end if;
+    return;
+  end;
+  raise exception '% accepted non-public media %', p_sql, p_changes;
+end;
+$$;
+
+-- p_id: konten PUBLISHED dengan gambar PUBLIC. p_next: gambar pengganti. p_private: gambar yang tidak pernah publik.
+create function pg_temp.g88_published_gate(p_entity text, p_table text, p_field text, p_id uuid, p_next uuid, p_private uuid)
+returns void language plpgsql as $$
+declare
+  c_admin constant uuid := '00000000-0000-4000-8000-000000000001';
+  c_session constant uuid := '00000000-0000-4000-8000-000000000011';
+  c_admin_claims constant text := jsonb_build_object('sub', c_admin, 'session_id', c_session)::text;
+  v_update constant text := format('select public.update_%s($1, $2)', p_entity);
+  v_select constant text := format('select to_jsonb(x) from public.%I x where id = $1', p_table);
+  v_visible constant text := format('select count(*) from public.%I where id = $1 and %I = $2', p_table, p_field);
+  v_before jsonb;
+  v_after jsonb;
+  v_text text;
+  v_count bigint;
+begin
+  execute v_select into v_before using p_id;
+  perform set_config('request.jwt.claims', c_admin_claims, true);
+
+  -- Mengganti gambar: PRIVATE, PUBLISHING, dan FAILED ditolak, baris lama utuh, intent tidak ikut terikat.
+  foreach v_text in array array['PRIVATE', 'PUBLISHING', 'FAILED'] loop
+    update private.upload_intents set publication_status = v_text where id = p_next;
+    set local role authenticated;
+    perform pg_temp.g88_expect_rejected(v_update, p_id, jsonb_build_object('title', 'Judul Ditolak', p_field, p_next));
+    reset role;
+    execute v_select into v_after using p_id;
+    if v_after is distinct from v_before
+       or exists (select 1 from private.upload_intents where id = p_next and reference_id is not null) then
+      raise exception '% changed after rejected % media', p_entity, v_text;
+    end if;
+  end loop;
+
+  -- anon dan authenticated non-admin tidak membaca UUID yang ditolak.
+  foreach v_text in array array['anon', 'authenticated'] loop
+    perform set_config('request.jwt.claims', case v_text when 'anon' then '{}' else '{"sub":"00000000-0000-4000-8000-000000000002"}' end, true);
+    perform set_config('role', v_text, true);
+    execute v_visible into v_count using p_id, p_next::text;
+    reset role;
+    if v_count <> 0 then
+      raise exception '% reads rejected % media', v_text, p_entity;
+    end if;
+  end loop;
+  perform set_config('request.jwt.claims', c_admin_claims, true);
+
+  -- Judul konten terbit tetap bisa diubah, termasuk saat form mengirim ulang gambar lama yang belum publik
+  -- (baris yang terbit sebelum migration ini).
+  update private.upload_intents set publication_status = 'PRIVATE' where id = (v_before->>p_field)::uuid;
+  set local role authenticated;
+  execute v_update using p_id, jsonb_build_object('title', 'Judul Baru');
+  execute v_update using p_id, jsonb_build_object('title', 'Judul Terbaru', p_field, v_before->>p_field);
+  reset role;
+  execute v_select into v_after using p_id;
+  if v_after->>'title' <> 'Judul Terbaru' or v_after->>p_field is distinct from v_before->>p_field then
+    raise exception '% title update failed', p_entity;
+  end if;
+
+  -- Alur sah: publikasikan gambar dengan referensi record ini, lalu ganti. anon membaca gambar baru.
+  perform public.begin_media_publication(c_admin, c_session, p_next, p_entity, p_id);
+  perform public.finish_media_publication(c_admin, c_session, p_next, 'pub-' || p_next, 1);
+  set local role authenticated;
+  execute v_update using p_id, jsonb_build_object(p_field, p_next);
+  set local role anon;
+  execute v_visible into v_count using p_id, p_next::text;
+  reset role;
+  if v_count <> 1 then
+    raise exception '% rejected PUBLIC media', p_entity;
+  end if;
+
+  -- Mengosongkan gambar boleh; menambah gambar privat ke konten terbit tanpa gambar ditolak.
+  set local role authenticated;
+  execute v_update using p_id, jsonb_build_object(p_field, null);
+  perform pg_temp.g88_expect_rejected(v_update, p_id, jsonb_build_object(p_field, p_private));
+
+  -- Konten arsip boleh memakai gambar privat, tetapi tidak bisa diterbitkan ulang dengannya.
+  execute format('select public.archive_%s($1)', p_entity) using p_id;
+  execute v_update using p_id, jsonb_build_object(p_field, p_private);
+  perform pg_temp.g88_expect_rejected(format('select public.publish_%s($1)', p_entity), p_id);
+  execute v_update using p_id, jsonb_build_object(p_field, null);
+  reset role;
+end;
+$$;
+
+select pg_temp.g88_published_gate('competition', 'competitions', 'poster', current_setting('uvics.g88_comp')::uuid, '00000000-0000-4000-8000-000000008806', '00000000-0000-4000-8000-000000008805');
+select pg_temp.g88_published_gate('achievement', 'achievements', 'cover_image', current_setting('uvics.g88_ach')::uuid, '00000000-0000-4000-8000-000000008807', '00000000-0000-4000-8000-000000008805');
+select pg_temp.g88_published_gate('project', 'projects', 'cover_image', current_setting('uvics.g88_proj')::uuid, '00000000-0000-4000-8000-000000008808', '00000000-0000-4000-8000-000000008805');
+
+-- Jalur di luar RPC (SQL operator atau seed) ikut diperiksa, dan fungsi trigger tidak bisa dipanggil langsung.
+do $$
+declare
+  r text;
+begin
+  perform pg_temp.g88_expect_rejected(
+    'insert into public.competitions (title, slug, organizer, publication_status, poster) values (''Langsung'', ''gate-langsung-88'', ''Org'', ''PUBLISHED'', $1::text)',
+    '00000000-0000-4000-8000-000000008805'
+  );
+  foreach r in array array['anon', 'authenticated', 'service_role'] loop
+    if has_function_privilege(r, 'private.require_public_media()', 'execute') then
+      raise exception '% should not execute private.require_public_media', r;
+    end if;
+  end loop;
+end$$;
+
+rollback;

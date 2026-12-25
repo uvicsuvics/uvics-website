@@ -657,6 +657,29 @@ describe("admin content mutations (#114)", () => {
     expect(noMediaErr.details.fieldErrors).toBeUndefined();
   });
 
+  it("maps the media_not_public hint to the image field on publish and update (#88)", async () => {
+    const rejected = () => fakeClient({ rpc: fail("22023", "media_not_public") }).client;
+    const cases: Array<[string, () => Promise<unknown>]> = [
+      ["poster", () => publishCompetition(rejected(), COMP_ID)],
+      ["poster", () => updateCompetition(rejected(), COMP_ID, { poster: MEDIA_A })],
+      ["cover_image", () => publishAchievement(rejected(), ACH_ID)],
+      // Sertifikat tidak pernah diperiksa gate, jadi tidak ikut ditandai.
+      ["cover_image", () => updateAchievement(rejected(), ACH_ID, { certificate_file: MEDIA_B, cover_image: MEDIA_A })],
+      ["cover_image", () => publishProject(rejected(), PROJ_ID)],
+      ["cover_image", () => updateProject(rejected(), PROJ_ID, { cover_image: MEDIA_A })],
+    ];
+    for (const [field, run] of cases) {
+      const err = await rejectsWith(run(), "VALIDATION_ERROR");
+      expect(err.details.fieldErrors).toEqual({
+        [field]: ["Gambar belum dipublikasikan, jadi belum bisa tampil di konten terbit."],
+      });
+    }
+
+    // 22023 tanpa hint pada publish tetap seperti sebelumnya.
+    const plain = await rejectsWith(publishCompetition(fakeClient({ rpc: fail("22023") }).client, COMP_ID), "VALIDATION_ERROR");
+    expect(plain.details.fieldErrors).toBeUndefined();
+  });
+
   it("maps invalid UUID and RPC P0002 to NOT_FOUND across mutations", async () => {
     const unused = fakeClient();
     for (const run of [
